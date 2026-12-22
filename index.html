@@ -1,4 +1,3 @@
- 
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -137,6 +136,44 @@
     border-color: var(--cyan);
   }
 
+  /* ПИЛЮЛЯ BLUETOOTH В СТИЛЕ SPOTIFY */
+  .bt-pill-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 7px 11px;
+    gap: 8px;
+  }
+  .bt-pill-top.connected {
+    border-color: rgba(0, 230, 118, 0.45);
+    background: rgba(0, 230, 118, 0.06);
+  }
+  .bt-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--mut);
+    flex-shrink: 0;
+  }
+  .bt-pill-top.connected .bt-dot {
+    background: var(--green);
+  }
+  .bt-pill-text {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--txt);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+  }
+  .bt-pill-top.connected .bt-pill-text {
+    color: var(--green);
+  }
+
   .card {
     background: var(--card);
     border: 1px solid var(--border);
@@ -229,7 +266,7 @@
 
   .yt-wrap {
     width: 100%;
-    height: 190px;
+    height: 195px;
     border-radius: 11px;
     overflow: hidden;
     background: #000;
@@ -330,7 +367,7 @@
   }
 
   .plist {
-    max-height: 310px;
+    max-height: 320px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -357,9 +394,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 800;
-    color: rgba(255, 255, 255, 0.9);
+    color: rgba(255, 255, 255, 0.95);
     flex-shrink: 0;
   }
   .track-info { flex: 1; min-width: 0; }
@@ -423,7 +460,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 800;
     flex-shrink: 0;
   }
@@ -496,6 +533,13 @@
     </div>
   </div>
 
+  <!-- ИНДИКАТОР BLUETOOTH В СТИЛЕ SPOTIFY СВЕРХУ -->
+  <div class="bt-pill-top" id="btTopPill">
+    <span class="bt-dot"></span>
+    <span class="bt-pill-text" id="btTopText">Аудиовыход: Динамики телефона</span>
+    <button class="btn" id="btTopRefresh" style="width:auto;padding:3px 8px;font-size:10px;">Обновить</button>
+  </div>
+
   <div class="card" id="ytTopCard">
     <div class="title">
       <span>YouTube Плеер</span>
@@ -533,7 +577,7 @@
       <canvas id="vis" width="400" height="46"></canvas>
 
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <div id="tName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">Выбери трек или папку ниже</div>
+        <div id="tName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">Загрузка медиатеки...</div>
         <div id="tTime" style="font-size:11px;color:var(--mut);margin-left:8px;">0:00 / 0:00</div>
       </div>
       <input type="range" id="seek" value="0" min="0" max="100" step="0.1">
@@ -586,8 +630,8 @@
     <div class="card">
       <div class="perm-banner" id="permBanner">
         <div style="flex:1;min-width:0;">
-          <div style="font-size:12px;font-weight:800;color:var(--cyan);" id="permTitle">Доступ к музыке телефона</div>
-          <div class="sub" id="permSub" style="margin-top:2px;">Нажми ОК, чтобы плеер сам подгрузил папку с музыкой и видео</div>
+          <div style="font-size:12px;font-weight:800;color:var(--cyan);" id="permTitle">Доступ к музыке и видео</div>
+          <div class="sub" id="permSub" style="margin-top:2px;">Нажми ОК, чтобы разрешить доступ к памяти телефона</div>
         </div>
         <button class="mbtn hot" id="permGrantBtn">ОК</button>
       </div>
@@ -599,9 +643,9 @@
       </div>
 
       <div class="g2" style="margin-top:0;margin-bottom:8px;">
-        <button class="btn btn-cyan" id="pickDirBtn">Подключить папку</button>
+        <button class="btn btn-cyan" id="rescanBtn">Обновить с телефона</button>
         <label class="btn btn-main" style="text-align:center;">
-          Выбрать файлы (MP3/MP4)
+          Добавить вручную
           <input type="file" id="fIn" accept="audio/*,video/*" multiple hidden>
         </label>
       </div>
@@ -615,7 +659,7 @@
         </button>
         <div class="row">
           <button class="mbtn" id="sortBtn" style="padding:5px 9px;font-size:11px;">Сорт: Новые ↑</button>
-          <button class="mbtn" id="clearDb" style="padding:5px 9px;font-size:11px;">Очистить</button>
+          <button class="mbtn" id="clearDb" style="padding:5px 9px;font-size:11px;">Сброс</button>
         </div>
       </div>
 
@@ -668,8 +712,6 @@
           <div class="sub" id="btSubInfo" style="margin-top:2px;">Подключи гарнитуру</div>
         </div>
       </div>
-      <button class="btn btn-cyan" id="btScanBtn">Сканировать BLE-наушники</button>
-      <div class="sub" id="btScanStat" style="text-align:center;"></div>
     </div>
 
     <div class="card">
@@ -726,7 +768,6 @@
   let ytScreenHidden = false;
   let ytWasPlaying = false;
 
-  // Тихий аудиопоток для отображения названия YouTube в шторке Android
   const bgPulseAudio = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA');
   bgPulseAudio.loop = true;
 
@@ -888,6 +929,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       requestWakeLock();
+      checkConnectedHeadset();
       if (fxCtx && fxCtx.state === 'suspended') fxCtx.resume();
       if (wasPlayingBeforeInterrupt && document.getElementById('callResumeChk').checked && aud.src) {
         wasPlayingBeforeInterrupt = false;
@@ -943,12 +985,12 @@
       bass: document.getElementById('bassSl').value,
       ytLinks, ytAutoNext, ytLoopOne, idx, repMode, shuffleOn, currentTheme
     };
-    try { localStorage.setItem('neon_apk_pro_v11', JSON.stringify(st)); } catch (_) {}
+    try { localStorage.setItem('neon_apk_pro_v12', JSON.stringify(st)); } catch (_) {}
   }
 
   function loadState() {
     try {
-      const raw = localStorage.getItem('neon_apk_pro_v11');
+      const raw = localStorage.getItem('neon_apk_pro_v12');
       if (!raw) return;
       const st = JSON.parse(raw);
       if (st.vol !== undefined) {
@@ -1073,143 +1115,94 @@
     list.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
   }
 
+  function loadNativeMediaStore() {
+    if (!window.NativeAndroid || typeof window.NativeAndroid.getAllMedia !== 'function') return false;
+    try {
+      const raw = window.NativeAndroid.getAllMedia();
+      const items = JSON.parse(raw || '[]');
+      if (Array.isArray(items) && items.length > 0) {
+        document.getElementById('permBanner').style.display = 'none';
+        const existingIds = new Set(list.map(x => x.id));
+        items.forEach(m => {
+          if (!existingIds.has(m.id)) {
+            list.push({
+              id: m.id,
+              name: m.name,
+              folder: m.folder || 'Телефон',
+              isVideo: !!m.isVideo,
+              mtime: m.mtime || 0,
+              url: m.url
+            });
+          }
+        });
+        sortTracksByNewest();
+        drawList();
+        if (!aud.src && list.length > 0) load(0, false);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  window.onNativePermsGranted = function() {
+    loadNativeMediaStore();
+    checkConnectedHeadset();
+  };
+
   function initDB() {
-    const req = indexedDB.open('NeonApkTracksDB_v8', 1);
+    // 1. Сразу пытаемся загрузить всю музыку и видео через нативный Android MediaStore
+    const gotNative = loadNativeMediaStore();
+    if (!gotNative && window.NativeAndroid) {
+      document.getElementById('tName').textContent = 'Нажми ОК ниже для доступа к музыке';
+    }
+
+    // 2. Дополнительно подтягиваем сохранённые вручную файлы из IndexedDB
+    const req = indexedDB.open('NeonApkTracksDB_v9', 1);
     req.onupgradeneeded = e => {
-      const d = e.target.result;
-      d.createObjectStore('tracks', { keyPath: 'id', autoIncrement: true });
-      d.createObjectStore('handles', { keyPath: 'key' });
+      e.target.result.createObjectStore('tracks', { keyPath: 'id', autoIncrement: true });
     };
-    req.onsuccess = async e => {
+    req.onsuccess = e => {
       db = e.target.result;
       const tx = db.transaction('tracks', 'readonly').objectStore('tracks').getAll();
-      tx.onsuccess = async () => {
+      tx.onsuccess = () => {
         if (tx.result && tx.result.length) {
-          list = tx.result.map(item => ({
-            id: item.id,
-            name: item.name,
-            folder: item.folder || 'Сохранённые',
-            isVideo: !!item.isVideo,
-            mtime: item.mtime || item.id || 0,
-            url: URL.createObjectURL(item.blob)
-          }));
+          tx.result.forEach(item => {
+            list.push({
+              id: item.id,
+              name: item.name,
+              folder: item.folder || 'Загрузки',
+              isVideo: !!item.isVideo,
+              mtime: item.mtime || item.id || 0,
+              url: URL.createObjectURL(item.blob)
+            });
+          });
           sortTracksByNewest();
           drawList();
-          if (!aud.src) load(idx < list.length ? idx : 0, false);
+          if (!aud.src && list.length > 0) load(idx < list.length ? idx : 0, false);
+        } else if (!gotNative && !window.NativeAndroid) {
+          document.getElementById('tName').textContent = 'Выбери треки или папку ниже';
         }
-        await tryAutoLoadDeviceMedia();
       };
     };
   }
 
-  async function tryAutoLoadDeviceMedia() {
-    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
-      try {
-        const fs = window.Capacitor.Plugins.Filesystem;
-        const perm = await fs.requestPermissions();
-        if (perm.publicStorage === 'granted') {
-          document.getElementById('permBanner').style.display = 'none';
-          const dirs = ['Music', 'Download', 'Movies'];
-          for (const d of dirs) {
-            try {
-              const res = await fs.readdir({ path: d, directory: 'EXTERNAL_STORAGE' });
-              for (const f of (res.files || [])) {
-                const fname = typeof f === 'string' ? f : f.name;
-                if (/\.(mp3|wav|ogg|m4a|flac|aac|opus|mp4|webm|mkv|mov)$/i.test(fname)) {
-                  const uriRes = await fs.getUri({ path: d + '/' + fname, directory: 'EXTERNAL_STORAGE' });
-                  const webUrl = window.Capacitor.convertFileSrc(uriRes.uri);
-                  const mtime = (typeof f === 'object' && f.mtime) ? Number(f.mtime) : Date.now();
-                  if (!list.some(x => x.name === fname.replace(/\.[^/.]+$/, ''))) {
-                    list.push({
-                      id: 'cap_' + d + '_' + fname,
-                      name: fname.replace(/\.[^/.]+$/, ''),
-                      folder: d,
-                      isVideo: isVideoFile(fname),
-                      mtime: mtime,
-                      url: webUrl
-                    });
-                  }
-                }
-              }
-            } catch (_) {}
-          }
-          sortTracksByNewest();
-          drawList();
-          if (list.length > 0 && !aud.src) load(0, false);
-          return;
-        }
-      } catch (_) {}
-    }
-
-    if (db && 'showDirectoryPicker' in window) {
-      const hTx = db.transaction('handles', 'readonly').objectStore('handles').get('musicDir');
-      hTx.onsuccess = async () => {
-        const dirHandle = hTx.result?.handle;
-        if (!dirHandle) return;
-        const state = await dirHandle.queryPermission({ mode: 'read' });
-        if (state === 'granted') {
-          document.getElementById('permBanner').style.display = 'none';
-          await scanDirectoryHandle(dirHandle, dirHandle.name || 'Музыка');
-        }
-      };
-    }
-  }
-
-  async function scanDirectoryHandle(dirHandle, folderName) {
-    let added = 0;
-    async function walk(handle, currentFolder) {
-      for await (const entry of handle.values()) {
-        if (entry.kind === 'file') {
-          if (/\.(mp3|wav|ogg|m4a|flac|aac|opus|mp4|webm|mkv|mov)$/i.test(entry.name)) {
-            const file = await entry.getFile();
-            const cleanName = entry.name.replace(/\.[^/.]+$/, '');
-            if (!list.some(x => x.name === cleanName && x.folder === currentFolder)) {
-              list.push({
-                id: 'dir_' + file.lastModified + '_' + Math.random(),
-                name: cleanName,
-                folder: currentFolder,
-                isVideo: isVideoFile(entry.name, file.type),
-                mtime: file.lastModified || Date.now(),
-                url: URL.createObjectURL(file)
-              });
-              added++;
-            }
-          }
-        } else if (entry.kind === 'directory') {
-          await walk(entry, entry.name);
-        }
-      }
-    }
-    await walk(dirHandle, folderName);
-    sortTracksByNewest();
-    drawList();
-    if (added > 0 && !aud.src) load(0, false);
-  }
-
-  async function requestMusicAccess() {
-    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
-      await tryAutoLoadDeviceMedia();
-      if (list.length === 0) document.getElementById('fIn').click();
-      return;
-    }
-    if ('showDirectoryPicker' in window) {
-      try {
-        const dirHandle = await window.showDirectoryPicker();
-        if (db) {
-          db.transaction('handles', 'readwrite').objectStore('handles').put({ key: 'musicDir', handle: dirHandle });
-        }
-        document.getElementById('permBanner').style.display = 'none';
-        await scanDirectoryHandle(dirHandle, dirHandle.name || 'Музыка');
-      } catch (_) {
-        document.getElementById('fIn').click();
-      }
+  document.getElementById('permGrantBtn').onclick = () => {
+    if (window.NativeAndroid && typeof window.NativeAndroid.askPermissions === 'function') {
+      window.NativeAndroid.askPermissions();
+      setTimeout(loadNativeMediaStore, 800);
     } else {
       document.getElementById('fIn').click();
     }
-  }
+  };
 
-  document.getElementById('permGrantBtn').onclick = requestMusicAccess;
-  document.getElementById('pickDirBtn').onclick = requestMusicAccess;
+  document.getElementById('rescanBtn').onclick = () => {
+    if (window.NativeAndroid) {
+      window.NativeAndroid.askPermissions();
+      loadNativeMediaStore();
+    } else {
+      document.getElementById('fIn').click();
+    }
+  };
 
   function isVideoFile(fileName, mimeType = '') {
     if (mimeType && mimeType.startsWith('video/')) return true;
@@ -1243,11 +1236,8 @@
   };
 
   document.getElementById('clearDb').onclick = () => {
-    list.forEach(item => { try { URL.revokeObjectURL(item.url); } catch (_) {} });
-    if (db) {
-      db.transaction('tracks', 'readwrite').objectStore('tracks').clear();
-      db.transaction('handles', 'readwrite').objectStore('handles').clear();
-    }
+    list.forEach(item => { if (item.url && item.url.startsWith('blob:')) try { URL.revokeObjectURL(item.url); } catch (_) {} });
+    if (db) db.transaction('tracks', 'readwrite').objectStore('tracks').clear();
     list = [];
     idx = 0;
     selectedFolder = null;
@@ -1255,9 +1245,8 @@
     aud.pause();
     aud.removeAttribute('src');
     setPlayUI(false);
-    document.getElementById('tName').textContent = 'Список очищен';
+    document.getElementById('tName').textContent = 'Список сброшен';
     document.getElementById('miniTitle').textContent = 'Нет активного трека';
-    document.getElementById('permBanner').style.display = 'flex';
     drawList();
     saveState();
   };
@@ -1342,7 +1331,7 @@
     }
 
     if (!items.length) {
-      box.innerHTML += '<div class="sub" style="text-align:center;padding:16px 0;">Здесь пока пусто. Нажми «ОК» или «Выбрать файлы» выше.</div>';
+      box.innerHTML += '<div class="sub" style="text-align:center;padding:16px 0;">Здесь пока пусто. Нажми «ОК» или «Обновить с телефона».</div>';
       return;
     }
 
@@ -1372,7 +1361,7 @@
   function deleteTrack(targetIdx) {
     const item = list[targetIdx];
     if (!item) return;
-    try { URL.revokeObjectURL(item.url); } catch (_) {}
+    if (item.url && item.url.startsWith('blob:')) try { URL.revokeObjectURL(item.url); } catch (_) {}
     if (db && typeof item.id === 'number') {
       db.transaction('tracks', 'readwrite').objectStore('tracks').delete(item.id);
     }
@@ -1665,6 +1654,7 @@
     updVol();
   };
 
+  // --- YOUTUBE ПЛЕЕР (РАБОТАЕТ В APK БЕЗ ОШИБКИ 153) ---
   function extractYtId(url) {
     const m = url.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
     return m ? m[1] : (/^[a-zA-Z0-9_-]{11}$/.test(url.trim()) ? url.trim() : null);
@@ -1745,8 +1735,8 @@
     updateMediaNotification(ytLinks[ytCurIdx].title, 'YouTube');
 
     const loopParam = ytLoopOne ? ('&loop=1&playlist=' + vid) : '';
-    const embedSrc = 'https://youtube.com' + vid + '?autoplay=1&playsinline=1&rel=0&enablejsapi=1' + loopParam;
-    wrap.innerHTML = `<iframe id="ytIframe" width="100%" height="100%" src="${embedSrc}" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+    const embedSrc = 'https://youtube-nocookie.com' + vid + '?autoplay=1&playsinline=1&rel=0&enablejsapi=1' + loopParam;
+    wrap.innerHTML = `<iframe id="ytIframe" width="100%" height="100%" src="${embedSrc}" referrerpolicy="strict-origin-when-cross-origin" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
     ytWasPlaying = true;
     bgPulseAudio.play().catch(() => {});
   }
@@ -1774,7 +1764,7 @@
     }
     const targetUrl = 'https://youtube.com' + vid;
     const statEl = document.getElementById('ytStat');
-    statEl.textContent = 'Ищу аудиопоток для скачивания...';
+    statEl.textContent = 'Ищу аудиопоток...';
     this.disabled = true;
 
     const apis = [
@@ -1792,13 +1782,13 @@
         });
         const data = await res.json();
         if (data && data.url) {
-          statEl.textContent = 'Загружаю MP3 в библиотеку...';
+          statEl.textContent = 'Скачиваю MP3...';
           const fileResp = await fetch(data.url);
           const blob = await fileResp.blob();
           const title = (ytLinks.find(x => x.vid === vid)?.title || ('YT_' + vid)).replace(/[\\/:*?"<>|]/g, '_');
           const file = new File([blob], title + '.mp3', { type: 'audio/mpeg' });
           saveFilesToDB([file]);
-          statEl.textContent = 'Готово! Трек сохранён во вкладку «Музыка / Файлы»';
+          statEl.textContent = 'Готово! Трек сохранён в «Музыка / Файлы»';
           saved = true;
           break;
         }
@@ -1806,7 +1796,7 @@
     }
 
     if (!saved) {
-      statEl.textContent = 'Открываю загрузчик в новой вкладке...';
+      statEl.textContent = 'Открываю загрузчик...';
       window.open('https://cobalt.tools' + encodeURIComponent(targetUrl), '_blank');
     }
     this.disabled = false;
@@ -1841,6 +1831,7 @@
   }
   document.getElementById('ytSearchFilter').oninput = drawYtHistory;
 
+  // --- ТЕМЫ И ЖИВОЙ ФОН ---
   const tCanvas = document.getElementById('themeCanvas');
   const tCtx = tCanvas.getContext('2d');
   let particles = [];
@@ -1926,40 +1917,54 @@
   }
   requestAnimationFrame(renderLoop);
 
-  async function checkConnectedHeadset() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
-    try {
-      const devs = await navigator.mediaDevices.enumerateDevices();
-      const outs = devs.filter(d => d.kind === 'audiooutput');
-      const bt = outs.find(d => /bluetooth|headset|buds|airpods|wireless|гарнитура|наушники/i.test(d.label));
-      const box = document.getElementById('btHeroBox');
-      if (bt) {
-        box.classList.remove('off');
-        document.getElementById('btBadge').textContent = 'Bluetooth подключён';
-        document.getElementById('btActiveName').textContent = bt.label || 'Беспроводные наушники';
-        document.getElementById('btSubInfo').textContent = 'Звук выводится на гарнитуру';
-      } else {
-        box.classList.add('off');
-        document.getElementById('btBadge').textContent = 'Динамики / Провод';
-        document.getElementById('btActiveName').textContent = outs[0]?.label || 'Стандартный аудиовыход';
-        document.getElementById('btSubInfo').textContent = 'Bluetooth-гарнитура не обнаружена';
-      }
-    } catch (_) {}
+  // --- НАТИВНЫЙ BLUETOOTH (КАК В SPOTIFY) ---
+  function checkConnectedHeadset() {
+    const topPill = document.getElementById('btTopPill');
+    const topText = document.getElementById('btTopText');
+    const heroBox = document.getElementById('btHeroBox');
+
+    if (window.NativeAndroid && typeof window.NativeAndroid.getBluetoothInfo === 'function') {
+      try {
+        const info = JSON.parse(window.NativeAndroid.getBluetoothInfo());
+        if (info.connected) {
+          topPill.classList.add('connected');
+          topText.textContent = 'Bluetooth: ' + info.name;
+          heroBox.classList.remove('off');
+          document.getElementById('btBadge').textContent = 'Bluetooth подключён';
+          document.getElementById('btActiveName').textContent = info.name;
+          document.getElementById('btSubInfo').textContent = 'Активное аудиоустройство';
+        } else {
+          topPill.classList.remove('connected');
+          topText.textContent = 'Аудиовыход: ' + info.name;
+          heroBox.classList.add('off');
+          document.getElementById('btBadge').textContent = 'Динамики / Провод';
+          document.getElementById('btActiveName').textContent = info.name;
+          document.getElementById('btSubInfo').textContent = 'Подключи Bluetooth-наушники';
+        }
+        return;
+      } catch (_) {}
+    }
+
+    if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+      navigator.mediaDevices.enumerateDevices().then(devs => {
+        const outs = devs.filter(d => d.kind === 'audiooutput');
+        const bt = outs.find(d => /bluetooth|headset|buds|airpods|wireless|гарнитура|наушники/i.test(d.label));
+        if (bt) {
+          topPill.classList.add('connected');
+          topText.textContent = 'Bluetooth: ' + (bt.label || 'Наушники');
+          heroBox.classList.remove('off');
+          document.getElementById('btActiveName').textContent = bt.label || 'Bluetooth-наушники';
+        } else {
+          topPill.classList.remove('connected');
+          topText.textContent = 'Аудиовыход: Динамики';
+          heroBox.classList.add('off');
+          document.getElementById('btActiveName').textContent = 'Динамики телефона';
+        }
+      }).catch(() => {});
+    }
   }
   document.getElementById('btRefreshBtn').onclick = checkConnectedHeadset;
-
-  document.getElementById('btScanBtn').onclick = async () => {
-    if (!navigator.bluetooth) {
-      document.getElementById('btScanStat').textContent = 'Web Bluetooth не поддерживается в этом WebView';
-      return;
-    }
-    try {
-      const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
-      document.getElementById('btScanStat').textContent = 'Найдено устройство: ' + (dev.name || 'Без имени');
-    } catch (_) {
-      document.getElementById('btScanStat').textContent = 'Поиск отменён';
-    }
-  };
+  document.getElementById('btTopRefresh').onclick = checkConnectedHeadset;
 
   document.querySelectorAll('[data-sleep]').forEach(btn => {
     btn.onclick = () => {
@@ -1996,6 +2001,8 @@
 
   loadState();
   initDB();
+  checkConnectedHeadset();
+  setInterval(checkConnectedHeadset, 5000);
 })();
 </script>
 </body>
