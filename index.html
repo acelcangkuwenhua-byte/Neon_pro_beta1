@@ -499,7 +499,6 @@
 <canvas id="themeCanvas"></canvas>
 
 <div class="app">
-  <!-- 4 УДОБНЫЕ ВКЛАДКИ -->
   <div class="top-bar">
     <div class="tabs4">
       <button class="tbtn on" data-p="pPlayer">Плеер / YT</button>
@@ -509,14 +508,12 @@
     </div>
   </div>
 
-  <!-- ИНДИКАТОР BLUETOOTH В СТИЛЕ SPOTIFY -->
   <div class="bt-pill-top" id="btTopPill">
     <span class="bt-dot"></span>
     <span class="bt-pill-text" id="btTopText">Аудиовыход: Динамики телефона</span>
     <button class="btn" id="btTopRefresh" style="width:auto;padding:3px 8px;font-size:10px;">Обновить</button>
   </div>
 
-  <!-- ВКЛАДКА 1: ГЛАВНЫЙ ПЛЕЕР И YOUTUBE -->
   <div class="pane on" id="pPlayer">
     <div class="card" id="mainPlayerCard">
       <div class="title">
@@ -577,7 +574,6 @@
       <input type="range" id="vSl" min="0" max="150" value="80">
     </div>
 
-    <!-- YOUTUBE БЛОК -->
     <div class="card" id="ytTopCard">
       <div class="title">
         <span>YouTube Плеер</span>
@@ -598,12 +594,11 @@
         <button class="btn" id="ytFf10">Играть</button>
         <button class="btn" id="ytNextBtn">След.</button>
       </div>
-      <div class="sub" id="ytStat">Вставь ссылку — можно скрыть экран или сохранить в базу.</div>
+      <div class="sub" id="ytStat">Вставь ссылку — играет в фоне при сворачивании, управляй из шторки.</div>
       <div class="plist" id="ytHistory" style="margin-top:8px;max-height:180px;"></div>
     </div>
   </div>
 
-  <!-- ВКЛАДКА 2: ОТДЕЛЬНЫЙ ЭКРАН ПОД МУЗЫКУ MP3 -->
   <div class="pane" id="pMp3">
     <div class="card">
       <div class="title">
@@ -641,7 +636,6 @@
     </div>
   </div>
 
-  <!-- ВКЛАДКА 3: ОТДЕЛЬНЫЙ ЭКРАН ПОД ВИДЕО MP4 -->
   <div class="pane" id="pMp4">
     <div class="card">
       <div class="title">
@@ -649,9 +643,8 @@
         <button class="mbtn" id="vidFullscreenBtn" style="padding:4px 8px;font-size:11px;">На весь экран</button>
       </div>
 
-      <!-- ВСТРОЕННЫЙ ЭКРАН ДЛЯ ПРОСМОТРА ВИДЕО MP4 -->
       <div class="video-stage" id="videoStage">
-        <div class="sub" id="vidPlaceholder" style="padding:20px;text-align:center;">Выбери любое видео MP4 из списка ниже</div>
+        <div class="sub" id="vidPlaceholder" style="padding:20px;text-align:center;">Выбери любое видео MP4 из списка ниже (звук работает и в фоне)</div>
       </div>
 
       <div class="row" style="margin-bottom:8px;">
@@ -665,7 +658,6 @@
     </div>
   </div>
 
-  <!-- ВКЛАДКА 4: ИГРА, ТЕМЫ И BLUETOOTH -->
   <div class="pane" id="pGame">
     <div class="card">
       <div class="title"><span>Игровой режим (Без потери FPS)</span></div>
@@ -704,7 +696,7 @@
     </div>
 
     <div class="card">
-      <div class="title"><span>Таймер сна и звонки</span><span id="sleepStatus" style="font-size:11px;color:var(--purp);">Выкл</span></div>
+      <div class="title"><span>Таймер сна и уведомления</span><span id="sleepStatus" style="font-size:11px;color:var(--purp);">Выкл</span></div>
       <div class="g4">
         <button class="btn btn-on" data-sleep="0">Выкл</button>
         <button class="btn" data-sleep="15">15 мин</button>
@@ -712,9 +704,9 @@
         <button class="btn" data-sleep="60">60 мин</button>
       </div>
       <label class="sub" style="display:flex;align-items:center;gap:6px;margin-top:10px;">
-        <input type="checkbox" id="callResumeChk" checked> Авто-возврат музыки после звонка или голосового
+        <input type="checkbox" id="callResumeChk" checked> Не ставить на паузу при выходе из приложения (играть в фоне)
       </label>
-      <div class="sub" id="callStat">Ожидание</div>
+      <div class="sub" id="callStat">Фоновый режим активен</div>
     </div>
   </div>
 </div>
@@ -755,9 +747,6 @@
   let ytScreenHidden = false;
   let ytWasPlaying = false;
 
-  const bgPulseAudio = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA');
-  bgPulseAudio.loop = true;
-
   let fxCtx = null;
   let preAmpGain = null;
   let dryGain = null;
@@ -775,12 +764,10 @@
   let bgKeep = true;
   let wakeLock = null;
   let currentTheme = 'neon';
-  let lastPosSec = -1;
 
   let sleepLeftSec = 0;
   let sleepInt = null;
   let sleepFadeMult = 1;
-  let wasPlayingBeforeInterrupt = false;
   let userPaused = false;
 
   const ART_COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4', '#ef4444'];
@@ -797,6 +784,60 @@
     const s = Math.floor(sec % 60);
     return m + ':' + (s < 10 ? '0' : '') + s;
   }
+
+  function syncSystemNotification(title, artist, isPlaying) {
+    if (window.NativeAndroid && typeof window.NativeAndroid.syncNotification === 'function') {
+      try {
+        window.NativeAndroid.syncNotification(title || 'NEON PLAYER PRO', artist || 'Neon Audio', !!isPlaying);
+      } catch (_) {}
+    }
+  }
+
+  window.onNativeAction = function(act) {
+    if (ytWasPlaying || (document.getElementById('ytDiv').style.display === 'block' && aud.paused)) {
+      const ytTitle = ytLinks[ytCurIdx]?.title || 'YouTube';
+      if (act === 'pause') {
+        ytSendCmd('pauseVideo');
+        ytWasPlaying = false;
+        syncSystemNotification(ytTitle, 'YouTube (Пауза)', false);
+      } else if (act === 'play') {
+        ytSendCmd('playVideo');
+        ytWasPlaying = true;
+        syncSystemNotification(ytTitle, 'YouTube', true);
+      } else if (act === 'toggle') {
+        if (ytWasPlaying) {
+          ytSendCmd('pauseVideo');
+          ytWasPlaying = false;
+          syncSystemNotification(ytTitle, 'YouTube (Пауза)', false);
+        } else {
+          ytSendCmd('playVideo');
+          ytWasPlaying = true;
+          syncSystemNotification(ytTitle, 'YouTube', true);
+        }
+      } else if (act === 'next' && ytLinks.length) {
+        openYt(ytLinks[(ytCurIdx + 1) % ytLinks.length].vid);
+      } else if (act === 'prev' && ytLinks.length) {
+        openYt(ytLinks[(ytCurIdx - 1 + ytLinks.length) % ytLinks.length].vid);
+      }
+      return;
+    }
+
+    if (act === 'toggle') togglePlay();
+    else if (act === 'play') { if (aud.paused) togglePlay(); }
+    else if (act === 'pause') { if (!aud.paused) togglePlay(); }
+    else if (act === 'next') playNextTrack(true);
+    else if (act === 'prev') playPrevTrack();
+  };
+
+  window.keepAliveInBackground = function() {
+    if (!bgKeep || !document.getElementById('callResumeChk').checked) return;
+    if (!userPaused && aud.src && aud.paused) {
+      aud.play().catch(() => {});
+    }
+    if (ytWasPlaying) {
+      ytSendCmd('playVideo');
+    }
+  };
 
   function hideAudioElement() {
     aud.style.width = '16px';
@@ -819,75 +860,6 @@
     if (!videoStage.contains(aud)) videoStage.appendChild(aud);
   }
 
-  function makeArtwork() {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
-    const g = c.getContext('2d');
-    g.fillStyle = '#11131f';
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#ff4769';
-    g.font = 'bold 30px sans-serif';
-    g.textAlign = 'center';
-    g.fillText('NEON PLAYER', 128, 120);
-    g.fillStyle = '#00f0ff';
-    g.font = 'bold 18px sans-serif';
-    g.fillText('PRO AUDIO', 128, 152);
-    return c.toDataURL('image/png');
-  }
-  const coverArt = makeArtwork();
-
-  function updateMediaNotification(title, artist = 'NEON PLAYER PRO') {
-    if (!('mediaSession' in navigator)) return;
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: title || 'NEON PLAYER PRO',
-      artist: artist,
-      album: 'Neon Audio',
-      artwork: [{ src: coverArt, sizes: '256x256', type: 'image/png' }]
-    });
-    navigator.mediaSession.setActionHandler('play', () => {
-      if (ytWasPlaying) { ytSendCmd('playVideo'); bgPulseAudio.play().catch(() => {}); return; }
-      userPaused = false;
-      aud.play();
-      setPlayUI(true);
-    });
-    navigator.mediaSession.setActionHandler('pause', () => {
-      if (ytWasPlaying) { ytSendCmd('pauseVideo'); bgPulseAudio.pause(); return; }
-      userPaused = true;
-      aud.pause();
-      setPlayUI(false);
-    });
-    navigator.mediaSession.setActionHandler('previoustrack', () => {
-      if (ytWasPlaying && ytLinks.length) openYt(ytLinks[(ytCurIdx - 1 + ytLinks.length) % ytLinks.length].vid);
-      else playPrevTrack();
-    });
-    navigator.mediaSession.setActionHandler('nexttrack', () => {
-      if (ytWasPlaying && ytLinks.length) openYt(ytLinks[(ytCurIdx + 1) % ytLinks.length].vid);
-      else playNextTrack(true);
-    });
-    navigator.mediaSession.setActionHandler('seekbackward', () => {
-      if (aud.duration) aud.currentTime = Math.max(0, aud.currentTime - 10);
-    });
-    navigator.mediaSession.setActionHandler('seekforward', () => {
-      if (aud.duration) aud.currentTime = Math.min(aud.duration, aud.currentTime + 10);
-    });
-    navigator.mediaSession.setActionHandler('seekto', d => {
-      if (d.seekTime !== undefined && aud.duration) aud.currentTime = d.seekTime;
-    });
-  }
-
-  function updateMediaPosition() {
-    if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession && aud.duration && isFinite(aud.duration)) {
-      try {
-        navigator.mediaSession.setPositionState({
-          duration: aud.duration,
-          playbackRate: aud.playbackRate || 1,
-          position: Math.min(aud.currentTime || 0, aud.duration)
-        });
-      } catch (_) {}
-    }
-  }
-
   async function requestWakeLock() {
     if (!bgKeep) return;
     try {
@@ -899,42 +871,33 @@
   }
 
   aud.addEventListener('pause', () => {
-    if (!userPaused && !aud.ended) {
-      wasPlayingBeforeInterrupt = true;
-      document.getElementById('callStat').textContent = 'Пауза от системы. Жду возврата...';
+    const cur = list[idx];
+    if (userPaused) {
+      if (cur) syncSystemNotification(cur.name, cur.isVideo ? 'Видео MP4 (Пауза)' : 'Музыка MP3 (Пауза)', false);
+      return;
+    }
+    if (!aud.ended && bgKeep && document.getElementById('callResumeChk').checked) {
+      setTimeout(() => {
+        if (!userPaused && aud.paused) aud.play().catch(() => {});
+      }, 150);
     }
   });
 
-  function smoothFadeIn() {
-    let step = 0;
-    const iv = setInterval(() => {
-      step++;
-      applyVolumeWithMultiplier(Math.min(1, step / 15));
-      if (step >= 15) clearInterval(iv);
-    }, 100);
-  }
+  aud.addEventListener('play', () => {
+    const cur = list[idx];
+    if (cur) syncSystemNotification(cur.name, cur.isVideo ? 'Видео MP4' : 'Музыка MP3', true);
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       requestWakeLock();
       checkConnectedHeadset();
       if (fxCtx && fxCtx.state === 'suspended') fxCtx.resume();
-      if (wasPlayingBeforeInterrupt && document.getElementById('callResumeChk').checked && aud.src) {
-        wasPlayingBeforeInterrupt = false;
-        aud.play().then(() => {
-          setPlayUI(true);
-          smoothFadeIn();
-          document.getElementById('callStat').textContent = 'Музыка возвращена';
-        }).catch(() => {});
-      }
     } else if (bgKeep) {
-      if (!aud.paused && !userPaused) {
-        setTimeout(() => { if (aud.paused && !userPaused) aud.play().catch(() => {}); }, 200);
-      }
-      if (ytWasPlaying) {
-        setTimeout(() => ytSendCmd('playVideo'), 250);
-        setTimeout(() => ytSendCmd('playVideo'), 800);
-      }
+      window.keepAliveInBackground();
+      setTimeout(window.keepAliveInBackground, 200);
+      setTimeout(window.keepAliveInBackground, 600);
+      setTimeout(window.keepAliveInBackground, 1200);
     }
   });
 
@@ -975,12 +938,12 @@
       bass: document.getElementById('bassSl').value,
       ytLinks, ytAutoNext, ytLoopOne, idx, repMode, shuffleOn, currentTheme
     };
-    try { localStorage.setItem('neon_apk_pro_v14', JSON.stringify(st)); } catch (_) {}
+    try { localStorage.setItem('neon_apk_pro_v16', JSON.stringify(st)); } catch (_) {}
   }
 
   function loadState() {
     try {
-      const raw = localStorage.getItem('neon_apk_pro_v14');
+      const raw = localStorage.getItem('neon_apk_pro_v16');
       if (!raw) return;
       const st = JSON.parse(raw);
       if (st.vol !== undefined) {
@@ -1003,12 +966,6 @@
         document.getElementById('bassVal').textContent = `+${st.bass} дБ`;
       }
       if (Array.isArray(st.ytLinks)) { ytLinks = st.ytLinks; drawYtHistory(); }
-      if (st.ytAutoNext !== undefined) {
-        ytAutoNext = st.ytAutoNext;
-        const b = document.getElementById('ytAutoNextBtn');
-        b.classList.toggle('on', ytAutoNext);
-        b.textContent = ytAutoNext ? 'Авто-далее: ВКЛ' : 'Авто-далее: ВЫКЛ';
-      }
       if (st.ytLoopOne !== undefined) {
         ytLoopOne = st.ytLoopOne;
         document.getElementById('ytLoopBtn').textContent = ytLoopOne ? '1 видео' : 'Список';
@@ -1115,11 +1072,13 @@
     list.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
   }
 
-  function normalizeMediaUrl(rawUrl) {
+  function fixCapacitorUrl(rawUrl) {
     if (!rawUrl) return '';
-    if (rawUrl.startsWith('http://localhost/_capacitor_file_')) {
-      const path = rawUrl.replace('http://localhost/_capacitor_file_', '');
-      return 'http://localhost/_capacitor_file_' + encodeURI(path).replace(/#/g, '%23').replace(/\?/g, '%3F');
+    const idxMarker = rawUrl.indexOf('/_capacitor_file_');
+    if (idxMarker !== -1) {
+      const prefix = rawUrl.slice(0, idxMarker + '/_capacitor_file_'.length);
+      const filePart = decodeURIComponent(rawUrl.slice(idxMarker + '/_capacitor_file_'.length));
+      return prefix + encodeURI(filePart).replace(/#/g, '%23').replace(/\?/g, '%3F');
     }
     return rawUrl;
   }
@@ -1140,7 +1099,7 @@
               folder: m.folder || 'Телефон',
               isVideo: !!m.isVideo,
               mtime: m.mtime || 0,
-              url: normalizeMediaUrl(m.url)
+              url: fixCapacitorUrl(m.url)
             });
           }
         });
@@ -1167,7 +1126,7 @@
       document.getElementById('tName').textContent = 'Нажми ОК во вкладке «Музыка»';
     }
 
-    const req = indexedDB.open('NeonApkTracksDB_v11', 1);
+    const req = indexedDB.open('NeonApkTracksDB_v13', 1);
     req.onupgradeneeded = e => {
       e.target.result.createObjectStore('tracks', { keyPath: 'id', autoIncrement: true });
     };
@@ -1189,8 +1148,6 @@
           sortTracksByNewest();
           drawLists();
           if (!aud.src && list.length > 0) load(idx < list.length ? idx : 0, false);
-        } else if (!gotNative && !window.NativeAndroid) {
-          document.getElementById('tName').textContent = 'Добавь MP3 во вкладке «Музыка»';
         }
       };
     };
@@ -1296,7 +1253,6 @@
     document.getElementById('cntVid').textContent = videoItems.length;
     document.getElementById('tabCntMp4').textContent = videoItems.length;
 
-    // 1. Отрисовка списка MP3
     boxAudio.innerHTML = '';
     const filteredAudio = qAudio
       ? audioItems.filter(x => x.name.toLowerCase().includes(qAudio) || (x.folder || '').toLowerCase().includes(qAudio))
@@ -1324,7 +1280,6 @@
       });
     }
 
-    // 2. Отрисовка списка MP4
     boxVideo.innerHTML = '';
     const filteredVideo = qVideo
       ? videoItems.filter(x => x.name.toLowerCase().includes(qVideo) || (x.folder || '').toLowerCase().includes(qVideo))
@@ -1379,7 +1334,6 @@
 
     ytSendCmd('pauseVideo');
     ytWasPlaying = false;
-    bgPulseAudio.pause();
 
     aud.src = item.url;
     aud.load();
@@ -1404,7 +1358,7 @@
 
     drawLists();
     saveState();
-    updateMediaNotification(item.name, item.folder || 'NEON PLAYER');
+    syncSystemNotification(item.name, item.isVideo ? 'Видео MP4' : 'Музыка MP3', autoPlay);
 
     if (autoPlay) {
       initAudioEngine();
@@ -1533,11 +1487,6 @@
     if (aud.duration && isFinite(aud.duration)) {
       seekEl.value = (aud.currentTime / aud.duration) * 100;
       document.getElementById('tTime').textContent = `${formatTime(aud.currentTime)} / ${formatTime(aud.duration)}`;
-      const curSec = Math.floor(aud.currentTime);
-      if (curSec !== lastPosSec) {
-        lastPosSec = curSec;
-        updateMediaPosition();
-      }
     }
   });
   seekEl.oninput = () => {
@@ -1659,7 +1608,7 @@
     updVol();
   };
 
-  // --- YOUTUBE ПЛЕЕР (БЕЗОПАСНАЯ СБОРКА АДРЕСА) ---
+  // --- YOUTUBE ПЛЕЕР ---
   function extractYtId(url) {
     const m = url.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
     return m ? m[1] : (/^[a-zA-Z0-9_-]{11}$/.test(url.trim()) ? url.trim() : null);
@@ -1693,7 +1642,7 @@
         if (ytLinks[ytCurIdx]?.vid === vid) {
           document.getElementById('ytStat').textContent = data.title;
           document.getElementById('miniTitle').textContent = data.title;
-          updateMediaNotification(data.title, 'YouTube');
+          syncSystemNotification(data.title, 'YouTube', ytWasPlaying);
         }
       }
     } catch (_) {}
@@ -1730,13 +1679,12 @@
     document.getElementById('ytStat').textContent = ytLinks[ytCurIdx].title;
     document.getElementById('miniTitle').textContent = ytLinks[ytCurIdx].title;
     document.getElementById('miniSub').textContent = 'YouTube';
-    updateMediaNotification(ytLinks[ytCurIdx].title, 'YouTube');
+    syncSystemNotification(ytLinks[ytCurIdx].title, 'YouTube', true);
 
     const loopParam = ytLoopOne ? ('&loop=1&playlist=' + vid) : '';
     const embedSrc = ['https:/', '/youtube.com', '/embed/', vid, '?autoplay=1&playsinline=1&rel=0&enablejsapi=1', loopParam].join('');
     wrap.innerHTML = `<iframe id="ytIframe" width="100%" height="100%" src="${embedSrc}" referrerpolicy="strict-origin-when-cross-origin" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
     ytWasPlaying = true;
-    bgPulseAudio.play().catch(() => {});
   }
 
   document.getElementById('ytSearchBtn').onclick = () => {
@@ -1751,7 +1699,11 @@
     if (ytLinks.length) openYt(ytLinks[(ytCurIdx + 1) % ytLinks.length].vid);
   };
   document.getElementById('ytRw10').onclick = () => ytSendCmd('seekTo', [0, true]);
-  document.getElementById('ytFf10').onclick = () => ytSendCmd('playVideo');
+  document.getElementById('ytFf10').onclick = () => {
+    ytSendCmd('playVideo');
+    ytWasPlaying = true;
+    syncSystemNotification(ytLinks[ytCurIdx]?.title || 'YouTube', 'YouTube', true);
+  };
 
   document.getElementById('ytSaveAudioBtn').onclick = async function() {
     const rawUrl = document.getElementById('ytIn').value.trim();
@@ -1912,7 +1864,6 @@
   }
   requestAnimationFrame(renderLoop);
 
-  // --- НАТИВНЫЙ BLUETOOTH ---
   function checkConnectedHeadset() {
     const topPill = document.getElementById('btTopPill');
     const topText = document.getElementById('btTopText');
@@ -1938,24 +1889,6 @@
         }
         return;
       } catch (_) {}
-    }
-
-    if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
-      navigator.mediaDevices.enumerateDevices().then(devs => {
-        const outs = devs.filter(d => d.kind === 'audiooutput');
-        const bt = outs.find(d => /bluetooth|headset|buds|airpods|wireless|гарнитура|наушники/i.test(d.label));
-        if (bt) {
-          topPill.classList.add('connected');
-          topText.textContent = 'Bluetooth: ' + (bt.label || 'Наушники');
-          heroBox.classList.remove('off');
-          document.getElementById('btActiveName').textContent = bt.label || 'Bluetooth-наушники';
-        } else {
-          topPill.classList.remove('connected');
-          topText.textContent = 'Аудиовыход: Динамики';
-          heroBox.classList.add('off');
-          document.getElementById('btActiveName').textContent = 'Динамики телефона';
-        }
-      }).catch(() => {});
     }
   }
 
