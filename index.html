@@ -136,7 +136,6 @@
     border-color: var(--cyan);
   }
 
-  /* ПИЛЮЛЯ BLUETOOTH В СТИЛЕ SPOTIFY */
   .bt-pill-top {
     display: flex;
     align-items: center;
@@ -146,6 +145,7 @@
     border-radius: 12px;
     padding: 7px 11px;
     gap: 8px;
+    cursor: pointer;
   }
   .bt-pill-top.connected {
     border-color: rgba(0, 230, 118, 0.45);
@@ -636,8 +636,9 @@
         <button class="mbtn hot" id="permGrantBtn">ОК</button>
       </div>
 
+      <!-- РАЗДЕЛЬНЫЕ ВКЛАДКИ: МУЗЫКА MP3 | ВИДЕО MP4 | ПАПКИ -->
       <div class="lib-tabs" id="libTabs">
-        <button class="lib-tab on" data-filter="all">Треки (<span id="cntAll">0</span>)</button>
+        <button class="lib-tab on" data-filter="audio">Музыка MP3 (<span id="cntAudio">0</span>)</button>
         <button class="lib-tab" data-filter="video">Видео MP4 (<span id="cntVid">0</span>)</button>
         <button class="lib-tab" data-filter="folder">Папки (<span id="cntFld">0</span>)</button>
       </div>
@@ -650,7 +651,7 @@
         </label>
       </div>
 
-      <input class="yt-in" id="mp3Search" placeholder="Поиск треков, видео и папок...">
+      <input class="yt-in" id="mp3Search" placeholder="Поиск по текущему разделу...">
 
       <div class="lib-toolbar">
         <button class="shuffle-pill" id="shufflePlayBtn">
@@ -712,6 +713,7 @@
           <div class="sub" id="btSubInfo" style="margin-top:2px;">Подключи гарнитуру</div>
         </div>
       </div>
+      <button class="btn btn-cyan" id="btOpenSysBtn">Открыть настройки Bluetooth телефона</button>
     </div>
 
     <div class="card">
@@ -756,7 +758,7 @@
   let m10T = null;
   let repMode = 'all';
   let shuffleOn = false;
-  let libFilter = 'all';
+  let libFilter = 'audio'; // 'audio' (только MP3/аудио) | 'video' (только MP4/видео) | 'folder'
   let selectedFolder = null;
   let sortMode = 'new';
   let vidBoxVisible = false;
@@ -985,12 +987,12 @@
       bass: document.getElementById('bassSl').value,
       ytLinks, ytAutoNext, ytLoopOne, idx, repMode, shuffleOn, currentTheme
     };
-    try { localStorage.setItem('neon_apk_pro_v12', JSON.stringify(st)); } catch (_) {}
+    try { localStorage.setItem('neon_apk_pro_v13', JSON.stringify(st)); } catch (_) {}
   }
 
   function loadState() {
     try {
-      const raw = localStorage.getItem('neon_apk_pro_v12');
+      const raw = localStorage.getItem('neon_apk_pro_v13');
       if (!raw) return;
       const st = JSON.parse(raw);
       if (st.vol !== undefined) {
@@ -1137,7 +1139,10 @@
         });
         sortTracksByNewest();
         drawList();
-        if (!aud.src && list.length > 0) load(0, false);
+        if (!aud.src && list.length > 0) {
+          const firstAudioIdx = list.findIndex(x => !x.isVideo);
+          load(firstAudioIdx !== -1 ? firstAudioIdx : 0, false);
+        }
         return true;
       }
     } catch (_) {}
@@ -1150,14 +1155,12 @@
   };
 
   function initDB() {
-    // 1. Сразу пытаемся загрузить всю музыку и видео через нативный Android MediaStore
     const gotNative = loadNativeMediaStore();
     if (!gotNative && window.NativeAndroid) {
       document.getElementById('tName').textContent = 'Нажми ОК ниже для доступа к музыке';
     }
 
-    // 2. Дополнительно подтягиваем сохранённые вручную файлы из IndexedDB
-    const req = indexedDB.open('NeonApkTracksDB_v9', 1);
+    const req = indexedDB.open('NeonApkTracksDB_v10', 1);
     req.onupgradeneeded = e => {
       e.target.result.createObjectStore('tracks', { keyPath: 'id', autoIncrement: true });
     };
@@ -1273,8 +1276,9 @@
     shuffleOn = !shuffleOn;
     this.style.color = shuffleOn ? 'var(--acc)' : 'var(--txt)';
     saveState();
-    if (list.length > 0 && shuffleOn) {
-      const rnd = Math.floor(Math.random() * list.length);
+    const pool = getActivePool();
+    if (pool.length > 0 && shuffleOn) {
+      const rnd = pool[Math.floor(Math.random() * pool.length)].realIdx;
       load(rnd, true);
     }
   };
@@ -1285,9 +1289,10 @@
     const box = document.getElementById('pList');
     const q = document.getElementById('mp3Search').value.trim().toLowerCase();
 
+    const audioCount = list.filter(x => !x.isVideo).length;
     const vidCount = list.filter(x => x.isVideo).length;
     const foldersSet = new Set(list.map(x => x.folder || 'Музыка'));
-    document.getElementById('cntAll').textContent = list.length;
+    document.getElementById('cntAudio').textContent = audioCount;
     document.getElementById('cntVid').textContent = vidCount;
     document.getElementById('cntFld').textContent = foldersSet.size;
 
@@ -1322,10 +1327,13 @@
 
     let items = list.map((item, realIdx) => ({ ...item, realIdx }));
 
-    if (libFilter === 'video') items = items.filter(x => x.isVideo);
-    if (libFilter === 'folder' && selectedFolder) {
+    // Жёсткое разделение: во вкладке "Музыка MP3" только аудио, во вкладке "Видео MP4" только видео
+    if (libFilter === 'audio') items = items.filter(x => !x.isVideo);
+    else if (libFilter === 'video') items = items.filter(x => x.isVideo);
+    else if (libFilter === 'folder' && selectedFolder) {
       items = items.filter(x => (x.folder || 'Музыка') === selectedFolder);
     }
+
     if (q) {
       items = items.filter(x => x.name.toLowerCase().includes(q) || (x.folder || '').toLowerCase().includes(q));
     }
@@ -1339,12 +1347,12 @@
       const row = document.createElement('div');
       row.className = 'track-row' + (item.realIdx === idx ? ' cur' : '');
       const color = getArtColor(item.name);
-      const badge = item.isVideo ? 'MP4' : '♪';
+      const badge = item.isVideo ? 'MP4' : 'MP3';
       row.innerHTML = `
         <div class="track-art" style="background:${color};">${badge}</div>
         <div class="track-info">
           <div class="track-title">${item.name}</div>
-          <div class="track-sub">${item.isVideo ? 'Видео MP4' : 'Аудио'} • ${item.folder || 'Телефон'}</div>
+          <div class="track-sub">${item.isVideo ? 'Видео MP4' : 'Аудио MP3'} • ${item.folder || 'Телефон'}</div>
         </div>
         <button class="track-del" title="Удалить">✕</button>
       `;
@@ -1407,7 +1415,7 @@
 
     document.getElementById('tName').textContent = item.name;
     document.getElementById('miniTitle').textContent = item.name;
-    document.getElementById('miniSub').textContent = item.isVideo ? 'Видео MP4' : 'Локальный трек';
+    document.getElementById('miniSub').textContent = item.isVideo ? 'Видео MP4' : 'Музыка MP3';
     document.getElementById('miniArt').style.background = getArtColor(item.name);
 
     abState = 0;
@@ -1441,6 +1449,13 @@
     }
   };
 
+  // Возвращает пул треков того же типа (музыка к музыке, видео к видео)
+  function getActivePool() {
+    const curIsVideo = list[idx] ? !!list[idx].isVideo : (libFilter === 'video');
+    const pool = list.map((item, realIdx) => ({ ...item, realIdx })).filter(x => !!x.isVideo === curIsVideo);
+    return pool.length ? pool : list.map((item, realIdx) => ({ ...item, realIdx }));
+  }
+
   function playNextTrack(manual = false) {
     if (!list.length) return;
     if (!manual && repMode === 'one') {
@@ -1448,17 +1463,21 @@
       aud.play().catch(() => {});
       return;
     }
-    if (shuffleOn && list.length > 1) {
-      let nextIdx = idx;
-      while (nextIdx === idx) nextIdx = Math.floor(Math.random() * list.length);
-      load(nextIdx, true);
+    const pool = getActivePool();
+    const posInPool = pool.findIndex(x => x.realIdx === idx);
+
+    if (shuffleOn && pool.length > 1) {
+      let nextItem = pool[posInPool];
+      while (nextItem.realIdx === idx) nextItem = pool[Math.floor(Math.random() * pool.length)];
+      load(nextItem.realIdx, true);
     } else {
-      if (!manual && repMode === 'off' && idx === list.length - 1) {
+      if (!manual && repMode === 'off' && posInPool === pool.length - 1) {
         userPaused = true;
         setPlayUI(false);
         return;
       }
-      load(idx + 1, true);
+      const nextPos = (posInPool + 1) % pool.length;
+      load(pool[nextPos].realIdx, true);
     }
   }
 
@@ -1468,7 +1487,10 @@
       aud.currentTime = 0;
       return;
     }
-    load(idx - 1, true);
+    const pool = getActivePool();
+    const posInPool = pool.findIndex(x => x.realIdx === idx);
+    const prevPos = (posInPool - 1 + pool.length) % pool.length;
+    load(pool[prevPos].realIdx, true);
   }
 
   aud.addEventListener('ended', () => {
@@ -1654,7 +1676,7 @@
     updVol();
   };
 
-  // --- YOUTUBE ПЛЕЕР (РАБОТАЕТ В APK БЕЗ ОШИБКИ 153) ---
+  // --- YOUTUBE ПЛЕЕР ---
   function extractYtId(url) {
     const m = url.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
     return m ? m[1] : (/^[a-zA-Z0-9_-]{11}$/.test(url.trim()) ? url.trim() : null);
@@ -1735,8 +1757,8 @@
     updateMediaNotification(ytLinks[ytCurIdx].title, 'YouTube');
 
     const loopParam = ytLoopOne ? ('&loop=1&playlist=' + vid) : '';
-    const embedSrc = 'https://youtube-nocookie.com' + vid + '?autoplay=1&playsinline=1&rel=0&enablejsapi=1' + loopParam;
-    wrap.innerHTML = `<iframe id="ytIframe" width="100%" height="100%" src="${embedSrc}" referrerpolicy="strict-origin-when-cross-origin" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+    const embedSrc = 'https://youtube.com' + vid + '?autoplay=1&playsinline=1&rel=0&enablejsapi=1' + loopParam;
+    wrap.innerHTML = `<iframe id="ytIframe" width="100%" height="100%" src="${embedSrc}" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
     ytWasPlaying = true;
     bgPulseAudio.play().catch(() => {});
   }
@@ -1788,7 +1810,7 @@
           const title = (ytLinks.find(x => x.vid === vid)?.title || ('YT_' + vid)).replace(/[\\/:*?"<>|]/g, '_');
           const file = new File([blob], title + '.mp3', { type: 'audio/mpeg' });
           saveFilesToDB([file]);
-          statEl.textContent = 'Готово! Трек сохранён в «Музыка / Файлы»';
+          statEl.textContent = 'Готово! Трек сохранён в «Музыка MP3»';
           saved = true;
           break;
         }
@@ -1932,14 +1954,14 @@
           heroBox.classList.remove('off');
           document.getElementById('btBadge').textContent = 'Bluetooth подключён';
           document.getElementById('btActiveName').textContent = info.name;
-          document.getElementById('btSubInfo').textContent = 'Активное аудиоустройство';
+          document.getElementById('btSubInfo').textContent = 'Нажми, чтобы открыть настройки Bluetooth';
         } else {
           topPill.classList.remove('connected');
           topText.textContent = 'Аудиовыход: ' + info.name;
           heroBox.classList.add('off');
           document.getElementById('btBadge').textContent = 'Динамики / Провод';
           document.getElementById('btActiveName').textContent = info.name;
-          document.getElementById('btSubInfo').textContent = 'Подключи Bluetooth-наушники';
+          document.getElementById('btSubInfo').textContent = 'Нажми, чтобы подключить наушники';
         }
         return;
       } catch (_) {}
@@ -1963,6 +1985,18 @@
       }).catch(() => {});
     }
   }
+
+  function openSystemBt() {
+    if (window.NativeAndroid && typeof window.NativeAndroid.openBluetoothSettings === 'function') {
+      window.NativeAndroid.openBluetoothSettings();
+    }
+  }
+
+  document.getElementById('btTopPill').onclick = e => {
+    if (e.target.id === 'btTopRefresh') return;
+    openSystemBt();
+  };
+  document.getElementById('btOpenSysBtn').onclick = openSystemBt;
   document.getElementById('btRefreshBtn').onclick = checkConnectedHeadset;
   document.getElementById('btTopRefresh').onclick = checkConnectedHeadset;
 
