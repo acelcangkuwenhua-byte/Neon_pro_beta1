@@ -1,3 +1,4 @@
+ 
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -687,4 +688,1315 @@
   </div>
 </div>
 
-<div 
+<div class="mini-player" id="miniPlayer">
+  <div class="mini-art" id="miniArt">♪</div>
+  <div class="mini-meta" id="miniMeta">
+    <div class="mini-title" id="miniTitle">Нет активного трека</div>
+    <div class="mini-sub" id="miniSub">Нажми чтобы открыть плеер</div>
+  </div>
+  <div class="mini-btns">
+    <button class="mini-btn" id="miniPlayBtn">▶</button>
+    <button class="mini-btn" id="miniNextBtn">⏭</button>
+  </div>
+</div>
+<video id="aud" playsinline style="width:16px;height:16px;opacity:0.01;position:fixed;bottom:0;left:0;pointer-events:none;"></video>
+
+<script>
+(function() {
+  const aud = document.getElementById('aud');
+  const localVidBox = document.getElementById('localVidBox');
+
+  let list = [];
+  let idx = 0;
+  let baseVol = 0.8;
+  let gameMode = false;
+  let muted10 = false;
+  let m10T = null;
+  let repMode = 'all';
+  let shuffleOn = false;
+  let libFilter = 'all';
+  let selectedFolder = null;
+  let sortMode = 'new';
+  let vidBoxVisible = false;
+
+  let ytLinks = [];
+  let ytCurIdx = 0;
+  let ytAutoNext = true;
+  let ytLoopOne = false;
+  let ytScreenHidden = false;
+  let ytWasPlaying = false;
+
+  // Тихий аудиопоток для отображения названия YouTube в шторке Android
+  const bgPulseAudio = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA');
+  bgPulseAudio.loop = true;
+
+  let fxCtx = null;
+  let preAmpGain = null;
+  let dryGain = null;
+  let wetGain = null;
+  let convolver = null;
+  let reverbConnected = false;
+  let bassF = null;
+  let stepF = null;
+  let visAn = null;
+  let db = null;
+
+  let abState = 0;
+  let ptA = 0;
+  let ptB = 0;
+  let bgKeep = true;
+  let wakeLock = null;
+  let currentTheme = 'neon';
+  let lastPosSec = -1;
+
+  let sleepLeftSec = 0;
+  let sleepInt = null;
+  let sleepFadeMult = 1;
+  let wasPlayingBeforeInterrupt = false;
+  let userPaused = false;
+
+  const ART_COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4', '#ef4444'];
+
+  function getArtColor(str) {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+    return ART_COLORS[Math.abs(h) % ART_COLORS.length];
+  }
+
+  function formatTime(sec) {
+    if (!sec || !isFinite(sec)) return '0:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function hideAudioElement() {
+    aud.style.width = '16px';
+    aud.style.height = '16px';
+    aud.style.opacity = '0.01';
+    aud.style.position = 'fixed';
+    aud.style.bottom = '0';
+    aud.style.left = '0';
+    aud.style.pointerEvents = 'none';
+    if (aud.parentElement !== document.body) document.body.appendChild(aud);
+  }
+
+  function showAudioElementInBox() {
+    aud.style.width = '100%';
+    aud.style.height = 'auto';
+    aud.style.opacity = '1';
+    aud.style.position = 'static';
+    aud.style.pointerEvents = 'auto';
+    if (!localVidBox.contains(aud)) localVidBox.appendChild(aud);
+  }
+
+  function makeArtwork() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#11131f';
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#ff4769';
+    g.font = 'bold 30px sans-serif';
+    g.textAlign = 'center';
+    g.fillText('NEON PLAYER', 128, 120);
+    g.fillStyle = '#00f0ff';
+    g.font = 'bold 18px sans-serif';
+    g.fillText('PRO AUDIO', 128, 152);
+    return c.toDataURL('image/png');
+  }
+  const coverArt = makeArtwork();
+
+  function updateMediaNotification(title, artist = 'NEON PLAYER PRO') {
+    if (!('mediaSession' in navigator)) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: title || 'NEON PLAYER PRO',
+      artist: artist,
+      album: 'Neon Audio',
+      artwork: [{ src: coverArt, sizes: '256x256', type: 'image/png' }]
+    });
+    navigator.mediaSession.setActionHandler('play', () => {
+      if (ytWasPlaying) { ytSendCmd('playVideo'); bgPulseAudio.play().catch(() => {}); return; }
+      userPaused = false;
+      aud.play();
+      setPlayUI(true);
+    });
+    navigator.mediaSession.setActionHandler('pause', () => {
+      if (ytWasPlaying) { ytSendCmd('pauseVideo'); bgPulseAudio.pause(); return; }
+      userPaused = true;
+      aud.pause();
+      setPlayUI(false);
+    });
+    navigator.mediaSession.setActionHandler('previoustrack', () => {
+      if (ytWasPlaying && ytLinks.length) openYt(ytLinks[(ytCurIdx - 1 + ytLinks.length) % ytLinks.length].vid);
+      else playPrevTrack();
+    });
+    navigator.mediaSession.setActionHandler('nexttrack', () => {
+      if (ytWasPlaying && ytLinks.length) openYt(ytLinks[(ytCurIdx + 1) % ytLinks.length].vid);
+      else playNextTrack(true);
+    });
+    navigator.mediaSession.setActionHandler('seekbackward', () => {
+      if (aud.duration) aud.currentTime = Math.max(0, aud.currentTime - 10);
+    });
+    navigator.mediaSession.setActionHandler('seekforward', () => {
+      if (aud.duration) aud.currentTime = Math.min(aud.duration, aud.currentTime + 10);
+    });
+    navigator.mediaSession.setActionHandler('seekto', d => {
+      if (d.seekTime !== undefined && aud.duration) aud.currentTime = d.seekTime;
+    });
+  }
+
+  function updateMediaPosition() {
+    if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession && aud.duration && isFinite(aud.duration)) {
+      try {
+        navigator.mediaSession.setPositionState({
+          duration: aud.duration,
+          playbackRate: aud.playbackRate || 1,
+          position: Math.min(aud.currentTime || 0, aud.duration)
+        });
+      } catch (_) {}
+    }
+  }
+
+  async function requestWakeLock() {
+    if (!bgKeep) return;
+    try {
+      if ('wakeLock' in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (_) {}
+  }
+
+  aud.addEventListener('pause', () => {
+    if (!userPaused && !aud.ended) {
+      wasPlayingBeforeInterrupt = true;
+      document.getElementById('callStat').textContent = 'Пауза от системы. Жду возврата...';
+    }
+  });
+
+  function smoothFadeIn() {
+    let step = 0;
+    const iv = setInterval(() => {
+      step++;
+      applyVolumeWithMultiplier(Math.min(1, step / 15));
+      if (step >= 15) clearInterval(iv);
+    }, 100);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      requestWakeLock();
+      if (fxCtx && fxCtx.state === 'suspended') fxCtx.resume();
+      if (wasPlayingBeforeInterrupt && document.getElementById('callResumeChk').checked && aud.src) {
+        wasPlayingBeforeInterrupt = false;
+        aud.play().then(() => {
+          setPlayUI(true);
+          smoothFadeIn();
+          document.getElementById('callStat').textContent = 'Музыка возвращена';
+        }).catch(() => {});
+      }
+    } else if (bgKeep) {
+      if (!aud.paused && !userPaused) {
+        setTimeout(() => { if (aud.paused && !userPaused) aud.play().catch(() => {}); }, 200);
+      }
+      if (ytWasPlaying) {
+        setTimeout(() => ytSendCmd('playVideo'), 250);
+        setTimeout(() => ytSendCmd('playVideo'), 800);
+      }
+    }
+  });
+
+  document.getElementById('bgKeepBtn').onclick = function() {
+    bgKeep = !bgKeep;
+    this.classList.toggle('btn-on', bgKeep);
+    this.textContent = bgKeep ? 'Фон: ВКЛ' : 'Фон: ВЫКЛ';
+    if (bgKeep) requestWakeLock();
+    else if (wakeLock) { wakeLock.release(); wakeLock = null; }
+  };
+
+  document.querySelectorAll('.tbtn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.tbtn, .pane').forEach(el => el.classList.remove('on'));
+      btn.classList.add('on');
+      const target = btn.dataset.p;
+      document.getElementById(target).classList.add('on');
+      if (target === 'pGame') checkConnectedHeadset();
+    };
+  });
+
+  document.getElementById('miniMeta').onclick = () => {
+    document.querySelectorAll('.tbtn, .pane').forEach(el => el.classList.remove('on'));
+    document.querySelector('.tbtn[data-p="pMusic"]').classList.add('on');
+    document.getElementById('pMusic').classList.add('on');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  function saveState() {
+    const st = {
+      vol: document.getElementById('vSl').value,
+      spd: document.getElementById('spdSl').value,
+      pitch: document.getElementById('pitchChk').checked,
+      rev: document.getElementById('revSl').value,
+      step: document.getElementById('stepSl').value,
+      bass: document.getElementById('bassSl').value,
+      ytLinks, ytAutoNext, ytLoopOne, idx, repMode, shuffleOn, currentTheme
+    };
+    try { localStorage.setItem('neon_apk_pro_v11', JSON.stringify(st)); } catch (_) {}
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem('neon_apk_pro_v11');
+      if (!raw) return;
+      const st = JSON.parse(raw);
+      if (st.vol !== undefined) {
+        document.getElementById('vSl').value = st.vol;
+        baseVol = Number(st.vol) / 100;
+        document.getElementById('vVal').textContent = st.vol + '%';
+      }
+      if (st.pitch !== undefined) document.getElementById('pitchChk').checked = st.pitch;
+      if (st.spd !== undefined) setSpeed(st.spd, false);
+      if (st.rev !== undefined) {
+        document.getElementById('revSl').value = st.rev;
+        document.getElementById('revVal').textContent = st.rev + '%';
+      }
+      if (st.step !== undefined) {
+        document.getElementById('stepSl').value = st.step;
+        document.getElementById('stepVal').textContent = `-${st.step} дБ`;
+      }
+      if (st.bass !== undefined) {
+        document.getElementById('bassSl').value = st.bass;
+        document.getElementById('bassVal').textContent = `+${st.bass} дБ`;
+      }
+      if (Array.isArray(st.ytLinks)) { ytLinks = st.ytLinks; drawYtHistory(); }
+      if (st.ytAutoNext !== undefined) {
+        ytAutoNext = st.ytAutoNext;
+        const b = document.getElementById('ytAutoNextBtn');
+        b.classList.toggle('on', ytAutoNext);
+        b.textContent = ytAutoNext ? 'Авто-далее: ВКЛ' : 'Авто-далее: ВЫКЛ';
+      }
+      if (st.ytLoopOne !== undefined) {
+        ytLoopOne = st.ytLoopOne;
+        document.getElementById('ytLoopBtn').textContent = ytLoopOne ? '1 видео' : 'Список';
+      }
+      if (st.repMode) { repMode = st.repMode; updateRepUI(); }
+      if (st.shuffleOn !== undefined) {
+        shuffleOn = st.shuffleOn;
+        document.getElementById('shufflePlayBtn').style.color = shuffleOn ? 'var(--acc)' : 'var(--txt)';
+      }
+      if (st.currentTheme) applyTheme(st.currentTheme, false);
+      if (st.idx !== undefined) idx = st.idx;
+      updVol();
+    } catch (_) {}
+  }
+
+  function buildImpulse(ctx, dur = 1.1, decay = 2.8) {
+    const rate = ctx.sampleRate;
+    const len = Math.floor(rate * dur);
+    const imp = ctx.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = imp.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+      }
+    }
+    return imp;
+  }
+
+  function initAudioEngine() {
+    if (fxCtx) {
+      if (fxCtx.state === 'suspended') fxCtx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    fxCtx = new AC({ latencyHint: 'playback' });
+    const src = fxCtx.createMediaElementSource(aud);
+
+    preAmpGain = fxCtx.createGain();
+    bassF = fxCtx.createBiquadFilter();
+    bassF.type = 'lowshelf';
+    bassF.frequency.value = 65;
+
+    stepF = fxCtx.createBiquadFilter();
+    stepF.type = 'peaking';
+    stepF.frequency.value = 3000;
+    stepF.Q.value = 1.4;
+
+    dryGain = fxCtx.createGain();
+    wetGain = fxCtx.createGain();
+    convolver = fxCtx.createConvolver();
+    convolver.buffer = buildImpulse(fxCtx, 1.1, 2.8);
+
+    visAn = fxCtx.createAnalyser();
+    visAn.fftSize = 32;
+
+    src.connect(preAmpGain);
+    preAmpGain.connect(bassF);
+    bassF.connect(stepF);
+
+    stepF.connect(dryGain);
+    dryGain.connect(visAn);
+    visAn.connect(fxCtx.destination);
+
+    updateAudioFX();
+    updVol();
+  }
+
+  function updateAudioFX() {
+    if (!fxCtx) return;
+    bassF.gain.value = Number(document.getElementById('bassSl').value);
+    stepF.gain.value = -Number(document.getElementById('stepSl').value);
+    const revVal = Number(document.getElementById('revSl').value) / 100;
+
+    if (revVal > 0 && !reverbConnected) {
+      stepF.connect(convolver);
+      convolver.connect(wetGain);
+      wetGain.connect(visAn);
+      reverbConnected = true;
+    } else if (revVal === 0 && reverbConnected) {
+      try {
+        stepF.disconnect(convolver);
+        convolver.disconnect(wetGain);
+        wetGain.disconnect(visAn);
+      } catch (_) {}
+      reverbConnected = false;
+    }
+
+    wetGain.gain.value = revVal;
+    dryGain.gain.value = 1 - revVal * 0.25;
+  }
+
+  function sortTracksByNewest() {
+    list.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+  }
+
+  function initDB() {
+    const req = indexedDB.open('NeonApkTracksDB_v8', 1);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      d.createObjectStore('tracks', { keyPath: 'id', autoIncrement: true });
+      d.createObjectStore('handles', { keyPath: 'key' });
+    };
+    req.onsuccess = async e => {
+      db = e.target.result;
+      const tx = db.transaction('tracks', 'readonly').objectStore('tracks').getAll();
+      tx.onsuccess = async () => {
+        if (tx.result && tx.result.length) {
+          list = tx.result.map(item => ({
+            id: item.id,
+            name: item.name,
+            folder: item.folder || 'Сохранённые',
+            isVideo: !!item.isVideo,
+            mtime: item.mtime || item.id || 0,
+            url: URL.createObjectURL(item.blob)
+          }));
+          sortTracksByNewest();
+          drawList();
+          if (!aud.src) load(idx < list.length ? idx : 0, false);
+        }
+        await tryAutoLoadDeviceMedia();
+      };
+    };
+  }
+
+  async function tryAutoLoadDeviceMedia() {
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
+      try {
+        const fs = window.Capacitor.Plugins.Filesystem;
+        const perm = await fs.requestPermissions();
+        if (perm.publicStorage === 'granted') {
+          document.getElementById('permBanner').style.display = 'none';
+          const dirs = ['Music', 'Download', 'Movies'];
+          for (const d of dirs) {
+            try {
+              const res = await fs.readdir({ path: d, directory: 'EXTERNAL_STORAGE' });
+              for (const f of (res.files || [])) {
+                const fname = typeof f === 'string' ? f : f.name;
+                if (/\.(mp3|wav|ogg|m4a|flac|aac|opus|mp4|webm|mkv|mov)$/i.test(fname)) {
+                  const uriRes = await fs.getUri({ path: d + '/' + fname, directory: 'EXTERNAL_STORAGE' });
+                  const webUrl = window.Capacitor.convertFileSrc(uriRes.uri);
+                  const mtime = (typeof f === 'object' && f.mtime) ? Number(f.mtime) : Date.now();
+                  if (!list.some(x => x.name === fname.replace(/\.[^/.]+$/, ''))) {
+                    list.push({
+                      id: 'cap_' + d + '_' + fname,
+                      name: fname.replace(/\.[^/.]+$/, ''),
+                      folder: d,
+                      isVideo: isVideoFile(fname),
+                      mtime: mtime,
+                      url: webUrl
+                    });
+                  }
+                }
+              }
+            } catch (_) {}
+          }
+          sortTracksByNewest();
+          drawList();
+          if (list.length > 0 && !aud.src) load(0, false);
+          return;
+        }
+      } catch (_) {}
+    }
+
+    if (db && 'showDirectoryPicker' in window) {
+      const hTx = db.transaction('handles', 'readonly').objectStore('handles').get('musicDir');
+      hTx.onsuccess = async () => {
+        const dirHandle = hTx.result?.handle;
+        if (!dirHandle) return;
+        const state = await dirHandle.queryPermission({ mode: 'read' });
+        if (state === 'granted') {
+          document.getElementById('permBanner').style.display = 'none';
+          await scanDirectoryHandle(dirHandle, dirHandle.name || 'Музыка');
+        }
+      };
+    }
+  }
+
+  async function scanDirectoryHandle(dirHandle, folderName) {
+    let added = 0;
+    async function walk(handle, currentFolder) {
+      for await (const entry of handle.values()) {
+        if (entry.kind === 'file') {
+          if (/\.(mp3|wav|ogg|m4a|flac|aac|opus|mp4|webm|mkv|mov)$/i.test(entry.name)) {
+            const file = await entry.getFile();
+            const cleanName = entry.name.replace(/\.[^/.]+$/, '');
+            if (!list.some(x => x.name === cleanName && x.folder === currentFolder)) {
+              list.push({
+                id: 'dir_' + file.lastModified + '_' + Math.random(),
+                name: cleanName,
+                folder: currentFolder,
+                isVideo: isVideoFile(entry.name, file.type),
+                mtime: file.lastModified || Date.now(),
+                url: URL.createObjectURL(file)
+              });
+              added++;
+            }
+          }
+        } else if (entry.kind === 'directory') {
+          await walk(entry, entry.name);
+        }
+      }
+    }
+    await walk(dirHandle, folderName);
+    sortTracksByNewest();
+    drawList();
+    if (added > 0 && !aud.src) load(0, false);
+  }
+
+  async function requestMusicAccess() {
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
+      await tryAutoLoadDeviceMedia();
+      if (list.length === 0) document.getElementById('fIn').click();
+      return;
+    }
+    if ('showDirectoryPicker' in window) {
+      try {
+        const dirHandle = await window.showDirectoryPicker();
+        if (db) {
+          db.transaction('handles', 'readwrite').objectStore('handles').put({ key: 'musicDir', handle: dirHandle });
+        }
+        document.getElementById('permBanner').style.display = 'none';
+        await scanDirectoryHandle(dirHandle, dirHandle.name || 'Музыка');
+      } catch (_) {
+        document.getElementById('fIn').click();
+      }
+    } else {
+      document.getElementById('fIn').click();
+    }
+  }
+
+  document.getElementById('permGrantBtn').onclick = requestMusicAccess;
+  document.getElementById('pickDirBtn').onclick = requestMusicAccess;
+
+  function isVideoFile(fileName, mimeType = '') {
+    if (mimeType && mimeType.startsWith('video/')) return true;
+    return /\.(mp4|webm|mkv|mov|avi|m4v)$/i.test(fileName);
+  }
+
+  function saveFilesToDB(files) {
+    if (!db) return;
+    const store = db.transaction('tracks', 'readwrite').objectStore('tracks');
+    files.forEach(f => {
+      const name = f.name.replace(/\.[^/.]+$/, '');
+      const isVid = isVideoFile(f.name, f.type);
+      const folder = isVid ? 'Видео' : 'Загрузки';
+      const mtime = f.lastModified || Date.now();
+      store.add({ name, folder, isVideo: isVid, mtime, blob: f }).onsuccess = ev => {
+        list.push({ id: ev.target.result, name, folder, isVideo: isVid, mtime, url: URL.createObjectURL(f) });
+        sortTracksByNewest();
+        drawList();
+        if (!aud.src) load(0, true);
+      };
+    });
+  }
+
+  document.getElementById('fIn').onchange = e => {
+    const files = Array.from(e.target.files || []);
+    if (files.length) {
+      document.getElementById('permBanner').style.display = 'none';
+      saveFilesToDB(files);
+    }
+    e.target.value = '';
+  };
+
+  document.getElementById('clearDb').onclick = () => {
+    list.forEach(item => { try { URL.revokeObjectURL(item.url); } catch (_) {} });
+    if (db) {
+      db.transaction('tracks', 'readwrite').objectStore('tracks').clear();
+      db.transaction('handles', 'readwrite').objectStore('handles').clear();
+    }
+    list = [];
+    idx = 0;
+    selectedFolder = null;
+    userPaused = true;
+    aud.pause();
+    aud.removeAttribute('src');
+    setPlayUI(false);
+    document.getElementById('tName').textContent = 'Список очищен';
+    document.getElementById('miniTitle').textContent = 'Нет активного трека';
+    document.getElementById('permBanner').style.display = 'flex';
+    drawList();
+    saveState();
+  };
+
+  document.querySelectorAll('.lib-tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.lib-tab').forEach(t => t.classList.remove('on'));
+      tab.classList.add('on');
+      libFilter = tab.dataset.filter;
+      selectedFolder = null;
+      drawList();
+    };
+  });
+
+  document.getElementById('sortBtn').onclick = function() {
+    sortMode = sortMode === 'new' ? 'az' : 'new';
+    this.textContent = sortMode === 'new' ? 'Сорт: Новые ↑' : 'Сорт: А-Я';
+    if (sortMode === 'new') sortTracksByNewest();
+    else list.sort((a, b) => a.name.localeCompare(b.name));
+    drawList();
+  };
+
+  document.getElementById('shufflePlayBtn').onclick = function() {
+    shuffleOn = !shuffleOn;
+    this.style.color = shuffleOn ? 'var(--acc)' : 'var(--txt)';
+    saveState();
+    if (list.length > 0 && shuffleOn) {
+      const rnd = Math.floor(Math.random() * list.length);
+      load(rnd, true);
+    }
+  };
+
+  document.getElementById('mp3Search').oninput = drawList;
+
+  function drawList() {
+    const box = document.getElementById('pList');
+    const q = document.getElementById('mp3Search').value.trim().toLowerCase();
+
+    const vidCount = list.filter(x => x.isVideo).length;
+    const foldersSet = new Set(list.map(x => x.folder || 'Музыка'));
+    document.getElementById('cntAll').textContent = list.length;
+    document.getElementById('cntVid').textContent = vidCount;
+    document.getElementById('cntFld').textContent = foldersSet.size;
+
+    box.innerHTML = '';
+
+    if (libFilter === 'folder' && !selectedFolder) {
+      foldersSet.forEach(fld => {
+        const count = list.filter(x => (x.folder || 'Музыка') === fld).length;
+        const row = document.createElement('div');
+        row.className = 'track-row';
+        row.innerHTML = `
+          <div class="track-art" style="background:#2563eb;">DIR</div>
+          <div class="track-info">
+            <div class="track-title">${fld}</div>
+            <div class="track-sub">Файлов: ${count}</div>
+          </div>
+        `;
+        row.onclick = () => { selectedFolder = fld; drawList(); };
+        box.appendChild(row);
+      });
+      return;
+    }
+
+    if (libFilter === 'folder' && selectedFolder) {
+      const backBtn = document.createElement('button');
+      backBtn.className = 'btn';
+      backBtn.style.marginBottom = '6px';
+      backBtn.textContent = `← Назад к папкам (${selectedFolder})`;
+      backBtn.onclick = () => { selectedFolder = null; drawList(); };
+      box.appendChild(backBtn);
+    }
+
+    let items = list.map((item, realIdx) => ({ ...item, realIdx }));
+
+    if (libFilter === 'video') items = items.filter(x => x.isVideo);
+    if (libFilter === 'folder' && selectedFolder) {
+      items = items.filter(x => (x.folder || 'Музыка') === selectedFolder);
+    }
+    if (q) {
+      items = items.filter(x => x.name.toLowerCase().includes(q) || (x.folder || '').toLowerCase().includes(q));
+    }
+
+    if (!items.length) {
+      box.innerHTML += '<div class="sub" style="text-align:center;padding:16px 0;">Здесь пока пусто. Нажми «ОК» или «Выбрать файлы» выше.</div>';
+      return;
+    }
+
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'track-row' + (item.realIdx === idx ? ' cur' : '');
+      const color = getArtColor(item.name);
+      const badge = item.isVideo ? 'MP4' : '♪';
+      row.innerHTML = `
+        <div class="track-art" style="background:${color};">${badge}</div>
+        <div class="track-info">
+          <div class="track-title">${item.name}</div>
+          <div class="track-sub">${item.isVideo ? 'Видео MP4' : 'Аудио'} • ${item.folder || 'Телефон'}</div>
+        </div>
+        <button class="track-del" title="Удалить">✕</button>
+      `;
+      row.querySelector('.track-info').onclick = () => load(item.realIdx, true);
+      row.querySelector('.track-art').onclick = () => load(item.realIdx, true);
+      row.querySelector('.track-del').onclick = e => {
+        e.stopPropagation();
+        deleteTrack(item.realIdx);
+      };
+      box.appendChild(row);
+    });
+  }
+
+  function deleteTrack(targetIdx) {
+    const item = list[targetIdx];
+    if (!item) return;
+    try { URL.revokeObjectURL(item.url); } catch (_) {}
+    if (db && typeof item.id === 'number') {
+      db.transaction('tracks', 'readwrite').objectStore('tracks').delete(item.id);
+    }
+    list.splice(targetIdx, 1);
+    if (idx >= list.length) idx = Math.max(0, list.length - 1);
+    drawList();
+    saveState();
+  }
+
+  function setPlayUI(isPlaying) {
+    document.getElementById('play').textContent = isPlaying ? 'Пауза' : 'Пуск';
+    document.getElementById('miniPlayBtn').textContent = isPlaying ? '❚❚' : '▶';
+  }
+
+  function load(i, autoPlay = true) {
+    if (!list.length) return;
+    idx = (i + list.length) % list.length;
+    const item = list[idx];
+
+    ytSendCmd('pauseVideo');
+    ytWasPlaying = false;
+    bgPulseAudio.pause();
+
+    aud.src = item.url;
+    aud.loop = (repMode === 'one');
+    setSpeed(document.getElementById('spdSl').value, false);
+
+    const toggleVidBtn = document.getElementById('toggleVidBoxBtn');
+    if (item.isVideo) {
+      toggleVidBtn.style.display = 'inline-block';
+      if (vidBoxVisible) {
+        localVidBox.style.display = 'block';
+        showAudioElementInBox();
+      } else {
+        localVidBox.style.display = 'none';
+        hideAudioElement();
+      }
+    } else {
+      toggleVidBtn.style.display = 'none';
+      localVidBox.style.display = 'none';
+      hideAudioElement();
+    }
+
+    document.getElementById('tName').textContent = item.name;
+    document.getElementById('miniTitle').textContent = item.name;
+    document.getElementById('miniSub').textContent = item.isVideo ? 'Видео MP4' : 'Локальный трек';
+    document.getElementById('miniArt').style.background = getArtColor(item.name);
+
+    abState = 0;
+    document.getElementById('abBtn').textContent = 'Петля A-B';
+    document.getElementById('abBtn').classList.remove('btn-on');
+
+    drawList();
+    saveState();
+    updateMediaNotification(item.name, item.folder || 'NEON PLAYER');
+
+    if (autoPlay) {
+      initAudioEngine();
+      requestWakeLock();
+      userPaused = false;
+      aud.play().then(() => setPlayUI(true)).catch(() => setPlayUI(false));
+    } else {
+      setPlayUI(false);
+    }
+  }
+
+  document.getElementById('toggleVidBoxBtn').onclick = function() {
+    vidBoxVisible = !vidBoxVisible;
+    if (vidBoxVisible) {
+      localVidBox.style.display = 'block';
+      showAudioElementInBox();
+      this.textContent = 'Видео: Скрыть';
+    } else {
+      localVidBox.style.display = 'none';
+      hideAudioElement();
+      this.textContent = 'Видео: Показать';
+    }
+  };
+
+  function playNextTrack(manual = false) {
+    if (!list.length) return;
+    if (!manual && repMode === 'one') {
+      aud.currentTime = 0;
+      aud.play().catch(() => {});
+      return;
+    }
+    if (shuffleOn && list.length > 1) {
+      let nextIdx = idx;
+      while (nextIdx === idx) nextIdx = Math.floor(Math.random() * list.length);
+      load(nextIdx, true);
+    } else {
+      if (!manual && repMode === 'off' && idx === list.length - 1) {
+        userPaused = true;
+        setPlayUI(false);
+        return;
+      }
+      load(idx + 1, true);
+    }
+  }
+
+  function playPrevTrack() {
+    if (!list.length) return;
+    if (aud.currentTime > 4) {
+      aud.currentTime = 0;
+      return;
+    }
+    load(idx - 1, true);
+  }
+
+  aud.addEventListener('ended', () => {
+    if (repMode === 'one') {
+      aud.currentTime = 0;
+      aud.play().catch(() => {});
+    } else {
+      playNextTrack(false);
+    }
+  });
+
+  document.getElementById('play').onclick = () => {
+    if (!list.length) return;
+    initAudioEngine();
+    if (aud.paused) {
+      userPaused = false;
+      requestWakeLock();
+      aud.play().then(() => setPlayUI(true)).catch(() => {});
+    } else {
+      userPaused = true;
+      aud.pause();
+      setPlayUI(false);
+    }
+  };
+  document.getElementById('miniPlayBtn').onclick = () => document.getElementById('play').click();
+  document.getElementById('next').onclick = () => playNextTrack(true);
+  document.getElementById('miniNextBtn').onclick = () => playNextTrack(true);
+  document.getElementById('prev').onclick = () => playPrevTrack();
+  document.getElementById('rw10').onclick = () => { if (aud.duration) aud.currentTime = Math.max(0, aud.currentTime - 10); };
+  document.getElementById('ff10').onclick = () => { if (aud.duration) aud.currentTime = Math.min(aud.duration, aud.currentTime + 10); };
+
+  function updateRepUI() {
+    const b = document.getElementById('repModeBtn');
+    aud.loop = (repMode === 'one');
+    if (repMode === 'all') {
+      b.textContent = 'Повтор: Круг';
+      b.classList.add('btn-on');
+    } else if (repMode === 'one') {
+      b.textContent = 'Повтор: 1 трек';
+      b.classList.add('btn-on');
+    } else {
+      b.textContent = 'Повтор: Выкл';
+      b.classList.remove('btn-on');
+    }
+  }
+  document.getElementById('repModeBtn').onclick = () => {
+    repMode = repMode === 'all' ? 'one' : (repMode === 'one' ? 'off' : 'all');
+    updateRepUI();
+    saveState();
+  };
+
+  const seekEl = document.getElementById('seek');
+  aud.addEventListener('timeupdate', () => {
+    if (abState === 2 && aud.currentTime >= ptB) {
+      aud.currentTime = ptA;
+    }
+    if (aud.duration && isFinite(aud.duration)) {
+      seekEl.value = (aud.currentTime / aud.duration) * 100;
+      document.getElementById('tTime').textContent = `${formatTime(aud.currentTime)} / ${formatTime(aud.duration)}`;
+      const curSec = Math.floor(aud.currentTime);
+      if (curSec !== lastPosSec) {
+        lastPosSec = curSec;
+        updateMediaPosition();
+      }
+    }
+  });
+  seekEl.oninput = () => {
+    if (aud.duration && isFinite(aud.duration)) {
+      aud.currentTime = (Number(seekEl.value) / 100) * aud.duration;
+    }
+  };
+
+  document.getElementById('abBtn').onclick = function() {
+    if (abState === 0) {
+      ptA = aud.currentTime;
+      abState = 1;
+      this.textContent = `Точка A (${formatTime(ptA)})`;
+      this.classList.add('btn-on');
+    } else if (abState === 1) {
+      ptB = aud.currentTime;
+      if (ptB <= ptA + 0.5) ptB = ptA + 2;
+      abState = 2;
+      this.textContent = `A-B (${formatTime(ptA)}-${formatTime(ptB)})`;
+    } else {
+      abState = 0;
+      this.textContent = 'Петля A-B';
+      this.classList.remove('btn-on');
+    }
+  };
+
+  function setSpeed(val, save = true) {
+    const s = Math.max(0.5, Math.min(2.0, Number(val)));
+    aud.playbackRate = s;
+    const preserve = !document.getElementById('pitchChk').checked;
+    aud.preservesPitch = preserve;
+    aud.mozPreservesPitch = preserve;
+    aud.webkitPreservesPitch = preserve;
+
+    document.getElementById('spdSl').value = s.toFixed(2);
+    document.getElementById('spdVal').textContent = s.toFixed(2) + 'x';
+    document.querySelectorAll('#spdBtns .btn').forEach(b => {
+      b.classList.toggle('btn-on', Math.abs(Number(b.dataset.s) - s) < 0.015);
+    });
+    if (save) saveState();
+  }
+
+  document.getElementById('spdSl').oninput = e => setSpeed(e.target.value, true);
+  document.querySelectorAll('#spdBtns .btn').forEach(b => {
+    b.onclick = () => setSpeed(b.dataset.s, true);
+  });
+  document.getElementById('pitchChk').onchange = () => setSpeed(document.getElementById('spdSl').value, true);
+
+  document.getElementById('revSl').oninput = e => {
+    document.getElementById('revVal').textContent = e.target.value + '%';
+    initAudioEngine();
+    updateAudioFX();
+    saveState();
+  };
+  document.getElementById('slowRevPreset').onclick = () => {
+    setSpeed(0.80, false);
+    document.getElementById('revSl').value = 35;
+    document.getElementById('revVal').textContent = '35%';
+    initAudioEngine();
+    updateAudioFX();
+    saveState();
+  };
+
+  document.getElementById('bassSl').oninput = e => {
+    document.getElementById('bassVal').textContent = `+${e.target.value} дБ`;
+    initAudioEngine();
+    updateAudioFX();
+    saveState();
+  };
+  document.getElementById('stepSl').oninput = e => {
+    document.getElementById('stepVal').textContent = `-${e.target.value} дБ`;
+    initAudioEngine();
+    updateAudioFX();
+    saveState();
+  };
+
+  function applyVolumeWithMultiplier(mult = 1) {
+    const raw = baseVol * (gameMode ? 0.25 : 1) * (muted10 ? 0 : 1) * sleepFadeMult * mult;
+    if (preAmpGain) {
+      aud.volume = 1;
+      preAmpGain.gain.value = raw;
+    } else {
+      aud.volume = Math.min(1, raw);
+    }
+  }
+  function updVol() { applyVolumeWithMultiplier(1); }
+
+  document.getElementById('vSl').oninput = e => {
+    baseVol = Number(e.target.value) / 100;
+    document.getElementById('vVal').textContent = e.target.value + '%';
+    if (baseVol > 1) initAudioEngine();
+    updVol();
+    saveState();
+  };
+
+  document.getElementById('mute10').onclick = function() {
+    clearTimeout(m10T);
+    muted10 = !muted10;
+    this.classList.toggle('btn-hot', muted10);
+    this.textContent = muted10 ? 'Мут активен...' : 'Мут 10с';
+    updVol();
+    if (muted10) {
+      m10T = setTimeout(() => {
+        muted10 = false;
+        this.classList.remove('btn-hot');
+        this.textContent = 'Мут 10с';
+        updVol();
+      }, 10000);
+    }
+  };
+
+  document.getElementById('game').onclick = function() {
+    gameMode = !gameMode;
+    document.body.classList.toggle('eco-mode', gameMode);
+    this.classList.toggle('btn-hot', gameMode);
+    this.textContent = gameMode
+      ? 'КАТКА ВКЛ: 25% ГРОМКОСТЬ + ГРАФИКА ОТКЛЮЧЕНА (0 ЛАГОВ)'
+      : 'КАТКА: МУЗЫКА 25% + ОТКЛЮЧИТЬ АНИМАЦИИ (0 ЛАГОВ)';
+    updVol();
+  };
+
+  function extractYtId(url) {
+    const m = url.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
+    return m ? m[1] : (/^[a-zA-Z0-9_-]{11}$/.test(url.trim()) ? url.trim() : null);
+  }
+
+  document.getElementById('ytHideVidBtn').onclick = function() {
+    ytScreenHidden = !ytScreenHidden;
+    document.getElementById('ytDiv').classList.toggle('audio-only', ytScreenHidden);
+    this.textContent = ytScreenHidden ? 'Показать видео' : 'Скрыть видео';
+    this.classList.toggle('btn-on', ytScreenHidden);
+  };
+
+  document.getElementById('ytLoopBtn').onclick = function() {
+    ytLoopOne = !ytLoopOne;
+    this.textContent = ytLoopOne ? '1 видео' : 'Список';
+    this.classList.toggle('btn-on', ytLoopOne);
+    saveState();
+    if (ytLinks[ytCurIdx]) openYt(ytLinks[ytCurIdx].vid);
+  };
+
+  document.getElementById('ytAutoNextBtn').onclick = function() {
+    ytAutoNext = !ytAutoNext;
+    this.classList.toggle('on', ytAutoNext);
+    this.textContent = ytAutoNext ? 'Авто-далее: ВКЛ' : 'Авто-далее: ВЫКЛ';
+    saveState();
+  };
+
+  async function fetchYtTitle(vid, itemObj) {
+    try {
+      const watchUrl = 'https://youtube.com' + vid;
+      const apiUrl = 'https://noembed.com' + encodeURIComponent(watchUrl);
+      const r = await fetch(apiUrl);
+      const data = await r.json();
+      if (data && data.title) {
+        itemObj.title = data.title;
+        drawYtHistory();
+        saveState();
+        if (ytLinks[ytCurIdx]?.vid === vid) {
+          document.getElementById('ytStat').textContent = data.title;
+          document.getElementById('miniTitle').textContent = data.title;
+          updateMediaNotification(data.title, 'YouTube');
+        }
+      }
+    } catch (_) {}
+  }
+
+  function ytSendCmd(func, args = []) {
+    const ifr = document.getElementById('ytIframe');
+    if (ifr && ifr.contentWindow) {
+      ifr.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+    }
+  }
+
+  function openYt(vid) {
+    if (!vid) return;
+    userPaused = true;
+    aud.pause();
+    setPlayUI(false);
+
+    let foundIdx = ytLinks.findIndex(x => x.vid === vid);
+    if (foundIdx === -1) {
+      const obj = { vid, title: 'YouTube (' + vid + ')' };
+      ytLinks.unshift(obj);
+      ytCurIdx = 0;
+      fetchYtTitle(vid, obj);
+    } else {
+      ytCurIdx = foundIdx;
+    }
+    drawYtHistory();
+    saveState();
+
+    const wrap = document.getElementById('ytDiv');
+    wrap.style.display = 'block';
+    document.getElementById('ytMiniCtrl').style.display = 'grid';
+    document.getElementById('ytStat').textContent = ytLinks[ytCurIdx].title;
+    document.getElementById('miniTitle').textContent = ytLinks[ytCurIdx].title;
+    document.getElementById('miniSub').textContent = 'YouTube';
+    updateMediaNotification(ytLinks[ytCurIdx].title, 'YouTube');
+
+    const loopParam = ytLoopOne ? ('&loop=1&playlist=' + vid) : '';
+    const embedSrc = 'https://youtube.com' + vid + '?autoplay=1&playsinline=1&rel=0&enablejsapi=1' + loopParam;
+    wrap.innerHTML = `<iframe id="ytIframe" width="100%" height="100%" src="${embedSrc}" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+    ytWasPlaying = true;
+    bgPulseAudio.play().catch(() => {});
+  }
+
+  document.getElementById('ytSearchBtn').onclick = () => {
+    const vid = extractYtId(document.getElementById('ytIn').value);
+    if (vid) openYt(vid);
+    else document.getElementById('ytStat').textContent = 'Неверная ссылка на YouTube';
+  };
+  document.getElementById('ytPrevBtn').onclick = () => {
+    if (ytLinks.length) openYt(ytLinks[(ytCurIdx - 1 + ytLinks.length) % ytLinks.length].vid);
+  };
+  document.getElementById('ytNextBtn').onclick = () => {
+    if (ytLinks.length) openYt(ytLinks[(ytCurIdx + 1) % ytLinks.length].vid);
+  };
+  document.getElementById('ytRw10').onclick = () => ytSendCmd('seekTo', [0, true]);
+  document.getElementById('ytFf10').onclick = () => ytSendCmd('playVideo');
+
+  document.getElementById('ytSaveAudioBtn').onclick = async function() {
+    const rawUrl = document.getElementById('ytIn').value.trim();
+    const vid = extractYtId(rawUrl) || (ytLinks[ytCurIdx] ? ytLinks[ytCurIdx].vid : null);
+    if (!vid) {
+      document.getElementById('ytStat').textContent = 'Сначала вставь ссылку на YouTube';
+      return;
+    }
+    const targetUrl = 'https://youtube.com' + vid;
+    const statEl = document.getElementById('ytStat');
+    statEl.textContent = 'Ищу аудиопоток для скачивания...';
+    this.disabled = true;
+
+    const apis = [
+      'https://cobalt.tools',
+      'https://kwiatekmiki.com'
+    ];
+
+    let saved = false;
+    for (const api of apis) {
+      try {
+        const res = await fetch(api, {
+          method: 'POST',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: targetUrl, downloadMode: 'audio', audioFormat: 'mp3' })
+        });
+        const data = await res.json();
+        if (data && data.url) {
+          statEl.textContent = 'Загружаю MP3 в библиотеку...';
+          const fileResp = await fetch(data.url);
+          const blob = await fileResp.blob();
+          const title = (ytLinks.find(x => x.vid === vid)?.title || ('YT_' + vid)).replace(/[\\/:*?"<>|]/g, '_');
+          const file = new File([blob], title + '.mp3', { type: 'audio/mpeg' });
+          saveFilesToDB([file]);
+          statEl.textContent = 'Готово! Трек сохранён во вкладку «Музыка / Файлы»';
+          saved = true;
+          break;
+        }
+      } catch (_) {}
+    }
+
+    if (!saved) {
+      statEl.textContent = 'Открываю загрузчик в новой вкладке...';
+      window.open('https://cobalt.tools' + encodeURIComponent(targetUrl), '_blank');
+    }
+    this.disabled = false;
+  };
+
+  function drawYtHistory() {
+    const box = document.getElementById('ytHistory');
+    const q = document.getElementById('ytSearchFilter').value.trim().toLowerCase();
+    document.getElementById('ytCount').textContent = ytLinks.length;
+    box.innerHTML = '';
+    ytLinks.forEach((item, i) => {
+      if (q && !item.title.toLowerCase().includes(q)) return;
+      const row = document.createElement('div');
+      row.className = 'track-row' + (i === ytCurIdx ? ' cur' : '');
+      row.innerHTML = `
+        <div class="track-art" style="background:#ef4444;">YT</div>
+        <div class="track-info">
+          <div class="track-title">${item.title}</div>
+          <div class="track-sub">ID: ${item.vid}</div>
+        </div>
+        <button class="track-del">✕</button>
+      `;
+      row.querySelector('.track-info').onclick = () => openYt(item.vid);
+      row.querySelector('.track-del').onclick = e => {
+        e.stopPropagation();
+        ytLinks.splice(i, 1);
+        drawYtHistory();
+        saveState();
+      };
+      box.appendChild(row);
+    });
+  }
+  document.getElementById('ytSearchFilter').oninput = drawYtHistory;
+
+  const tCanvas = document.getElementById('themeCanvas');
+  const tCtx = tCanvas.getContext('2d');
+  let particles = [];
+
+  function resizeThemeCanvas() {
+    tCanvas.width = window.innerWidth;
+    tCanvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resizeThemeCanvas);
+  resizeThemeCanvas();
+
+  function applyTheme(th, save = true) {
+    currentTheme = th;
+    document.body.dataset.theme = th;
+    document.querySelectorAll('#themeBtns .btn').forEach(b => {
+      b.classList.toggle('btn-on', b.dataset.th === th);
+    });
+    particles = [];
+    const count = th === 'neon' ? 0 : 28;
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: Math.random() * tCanvas.width,
+        y: Math.random() * tCanvas.height,
+        r: 1.5 + Math.random() * 2.5,
+        vx: th === 'comet' ? -2.5 - Math.random() * 2 : (Math.random() - 0.5) * 0.6,
+        vy: th === 'comet' ? 1.5 + Math.random() * 1.5 : (th === 'summer' ? -0.4 - Math.random() * 0.5 : 0.6 + Math.random() * 1.1)
+      });
+    }
+    if (save) saveState();
+  }
+
+  document.querySelectorAll('#themeBtns .btn').forEach(b => {
+    b.onclick = () => applyTheme(b.dataset.th, true);
+  });
+
+  const visCanvas = document.getElementById('vis');
+  const vCtx = visCanvas.getContext('2d');
+  const freqData = new Uint8Array(16);
+
+  function renderLoop() {
+    requestAnimationFrame(renderLoop);
+    if (document.hidden || gameMode) return;
+
+    tCtx.clearRect(0, 0, tCanvas.width, tCanvas.height);
+    if (currentTheme !== 'neon' && particles.length) {
+      tCtx.fillStyle = currentTheme === 'winter' ? 'rgba(186,230,253,0.45)'
+        : currentTheme === 'summer' ? 'rgba(255,209,102,0.35)'
+        : currentTheme === 'nature' ? 'rgba(52,211,153,0.4)'
+        : 'rgba(168,85,247,0.65)';
+
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.y > tCanvas.height) { p.y = -5; p.x = Math.random() * tCanvas.width; }
+        if (p.y < -10) { p.y = tCanvas.height + 5; p.x = Math.random() * tCanvas.width; }
+        if (p.x < -10) { p.x = tCanvas.width + 5; p.y = Math.random() * tCanvas.height; }
+        if (p.x > tCanvas.width + 10) p.x = -5;
+
+        tCtx.beginPath();
+        if (currentTheme === 'comet') {
+          tCtx.moveTo(p.x, p.y);
+          tCtx.lineTo(p.x - p.vx * 6, p.y - p.vy * 6);
+          tCtx.strokeStyle = 'rgba(56,189,248,0.45)';
+          tCtx.lineWidth = p.r;
+          tCtx.stroke();
+        } else {
+          tCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          tCtx.fill();
+        }
+      }
+    }
+
+    vCtx.clearRect(0, 0, visCanvas.width, visCanvas.height);
+    if (visAn && !aud.paused) {
+      visAn.getByteFrequencyData(freqData);
+      const barW = visCanvas.width / freqData.length;
+      for (let i = 0; i < freqData.length; i++) {
+        const h = (freqData[i] / 255) * visCanvas.height;
+        vCtx.fillStyle = i % 2 === 0 ? '#00f0ff' : '#ff4769';
+        vCtx.fillRect(i * barW + 2, visCanvas.height - h, barW - 4, h);
+      }
+    }
+  }
+  requestAnimationFrame(renderLoop);
+
+  async function checkConnectedHeadset() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    try {
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      const outs = devs.filter(d => d.kind === 'audiooutput');
+      const bt = outs.find(d => /bluetooth|headset|buds|airpods|wireless|гарнитура|наушники/i.test(d.label));
+      const box = document.getElementById('btHeroBox');
+      if (bt) {
+        box.classList.remove('off');
+        document.getElementById('btBadge').textContent = 'Bluetooth подключён';
+        document.getElementById('btActiveName').textContent = bt.label || 'Беспроводные наушники';
+        document.getElementById('btSubInfo').textContent = 'Звук выводится на гарнитуру';
+      } else {
+        box.classList.add('off');
+        document.getElementById('btBadge').textContent = 'Динамики / Провод';
+        document.getElementById('btActiveName').textContent = outs[0]?.label || 'Стандартный аудиовыход';
+        document.getElementById('btSubInfo').textContent = 'Bluetooth-гарнитура не обнаружена';
+      }
+    } catch (_) {}
+  }
+  document.getElementById('btRefreshBtn').onclick = checkConnectedHeadset;
+
+  document.getElementById('btScanBtn').onclick = async () => {
+    if (!navigator.bluetooth) {
+      document.getElementById('btScanStat').textContent = 'Web Bluetooth не поддерживается в этом WebView';
+      return;
+    }
+    try {
+      const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+      document.getElementById('btScanStat').textContent = 'Найдено устройство: ' + (dev.name || 'Без имени');
+    } catch (_) {
+      document.getElementById('btScanStat').textContent = 'Поиск отменён';
+    }
+  };
+
+  document.querySelectorAll('[data-sleep]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-sleep]').forEach(b => b.classList.remove('btn-on'));
+      btn.classList.add('btn-on');
+      clearInterval(sleepInt);
+      sleepFadeMult = 1;
+      updVol();
+      const mins = Number(btn.dataset.sleep);
+      if (!mins) {
+        document.getElementById('sleepStatus').textContent = 'Выкл';
+        return;
+      }
+      sleepLeftSec = mins * 60;
+      sleepInt = setInterval(() => {
+        sleepLeftSec--;
+        document.getElementById('sleepStatus').textContent = formatTime(sleepLeftSec);
+        if (sleepLeftSec <= 180 && sleepLeftSec > 0) {
+          sleepFadeMult = sleepLeftSec / 180;
+          updVol();
+        }
+        if (sleepLeftSec <= 0) {
+          clearInterval(sleepInt);
+          userPaused = true;
+          aud.pause();
+          setPlayUI(false);
+          sleepFadeMult = 1;
+          updVol();
+          document.getElementById('sleepStatus').textContent = 'Сон';
+        }
+      }, 1000);
+    };
+  });
+
+  loadState();
+  initDB();
+})();
+</script>
+</body>
+</html>
