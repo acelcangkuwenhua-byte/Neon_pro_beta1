@@ -23,27 +23,122 @@ jobs:
         run: |
           mkdir www && cp index.html www/
           npm init -y
-          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap init "Neon Player Pro" "com.neon.playerpro" --web-dir=www
           npx cap add android
           npx cap sync android
 
-      - name: Enable Background Audio & Storage Permissions
+      - name: Generate Gamepad + Music App Icon
+        run: |
+          sudo apt-get update && sudo apt-get install -y librsvg2-bin
+          cat << 'EOF' > icon.svg
+          <svg xmlns="http://w3.org" viewBox="0 0 512 512">
+            <defs>
+              <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#0b0d1a"/>
+                <stop offset="100%" stop-color="#1e1035"/>
+              </linearGradient>
+              <linearGradient id="neon" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#00f0ff"/>
+                <stop offset="100%" stop-color="#ff4769"/>
+              </linearGradient>
+            </defs>
+            <rect width="512" height="512" rx="110" fill="url(#bg)"/>
+            <g stroke="#00f0ff" stroke-width="10" stroke-linecap="round" opacity="0.35">
+              <line x1="90" y1="170" x2="90" y2="340"/>
+              <line x1="130" y1="120" x2="130" y2="390"/>
+              <line x1="170" y1="150" x2="170" y2="360"/>
+              <line x1="342" y1="150" x2="342" y2="360"/>
+              <line x1="382" y1="120" x2="382" y2="390"/>
+              <line x1="422" y1="170" x2="422" y2="340"/>
+            </g>
+            <path d="M155 200 h202 c42 0 73 36 65 82 l-14 78 c-5 28-32 46-58 36 l-46-18 h-96 l-46 18 c-26 10-53-8-58-36 l-14-78 c-8-46 23-82 65-82 z" fill="#131629" stroke="url(#neon)" stroke-width="14"/>
+            <path d="M165 255 v46 M142 278 h46" stroke="#00f0ff" stroke-width="14" stroke-linecap="round"/>
+            <circle cx="345" cy="262" r="12" fill="#ff4769"/>
+            <circle cx="372" cy="285" r="12" fill="#00f0ff"/>
+            <circle cx="318" cy="285" r="12" fill="#b84dff"/>
+            <circle cx="345" cy="308" r="12" fill="#00e676"/>
+            <path d="M245 145 v-45 l45-12 v45" fill="none" stroke="#ff4769" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="235" cy="148" r="13" fill="#ff4769"/>
+            <circle cx="280" cy="136" r="13" fill="#ff4769"/>
+          </svg>
+          EOF
+          for dir in android/app/src/main/res/mipmap-*; do
+            rsvg-convert -w 192 -h 192 icon.svg -o "$dir/ic_launcher.png"
+            rsvg-convert -w 192 -h 192 icon.svg -o "$dir/ic_launcher_round.png"
+          done
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+
+      - name: Configure Native MediaStore, Bluetooth & Background Audio
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's|<application|<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/><uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/><uses-permission android:name="android.permission.WAKE_LOCK"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><application android:usesCleartextTraffic="true"|' $MANIFEST
+          sed -i 's|<application|<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/><uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/><uses-permission android:name="android.permission.BLUETOOTH"/><uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/><uses-permission android:name="android.permission.WAKE_LOCK"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><application android:usesCleartextTraffic="true"|' $MANIFEST
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
           cat << 'EOF' > $MAIN_ACT
           package com.neon.playerpro;
+
+          import android.Manifest;
+          import android.content.ContentUris;
+          import android.content.Context;
+          import android.content.pm.PackageManager;
+          import android.database.Cursor;
+          import android.media.AudioDeviceInfo;
+          import android.media.AudioManager;
+          import android.net.Uri;
+          import android.os.Build;
           import android.os.Bundle;
+          import android.provider.MediaStore;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebSettings;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
           import com.getcapacitor.BridgeActivity;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+          import java.util.ArrayList;
+          import java.util.List;
 
           public class MainActivity extends BridgeActivity {
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+                  requestAllMediaPerms();
                   if (this.bridge != null && this.bridge.getWebView() != null) {
-                      this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+                      WebSettings ws = this.bridge.getWebView().getSettings();
+                      ws.setMediaPlaybackRequiresUserGesture(false);
+                      ws.setDomStorageEnabled(true);
+                      ws.setJavaScriptEnabled(true);
+                      this.bridge.getWebView().addJavascriptInterface(new NativeBridge(), "NativeAndroid");
+                  }
+              }
+
+              private void requestAllMediaPerms() {
+                  List<String> perms = new ArrayList<>();
+                  if (Build.VERSION.SDK_INT >= 33) {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                          perms.add(Manifest.permission.READ_MEDIA_AUDIO);
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED)
+                          perms.add(Manifest.permission.READ_MEDIA_VIDEO);
+                  } else {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
+                          perms.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+                  }
+                  if (Build.VERSION.SDK_INT >= 31) {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+                          perms.add(Manifest.permission.BLUETOOTH_CONNECT);
+                  }
+                  if (!perms.isEmpty()) {
+                      ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), 101);
+                  }
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      this.bridge.getWebView().post(() ->
+                          this.bridge.getWebView().evaluateJavascript("if(window.onNativePermsGranted) window.onNativePermsGranted();", null)
+                      );
                   }
               }
 
@@ -53,6 +148,69 @@ jobs:
                   if (this.bridge != null && this.bridge.getWebView() != null) {
                       this.bridge.getWebView().onResume();
                       this.bridge.getWebView().resumeTimers();
+                  }
+              }
+
+              public class NativeBridge {
+                  @JavascriptInterface
+                  public void askPermissions() {
+                      runOnUiThread(() -> requestAllMediaPerms());
+                  }
+
+                  @JavascriptInterface
+                  public String getBluetoothInfo() {
+                      try {
+                          AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                          AudioDeviceInfo[] devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+                          for (AudioDeviceInfo d : devices) {
+                              int t = d.getType();
+                              if (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || t == AudioDeviceInfo.TYPE_BLE_HEADSET) {
+                                  CharSequence name = d.getProductName();
+                                  return "{\"connected\":true,\"name\":\"" + (name != null ? name.toString().replace("\"", "") : "Bluetooth Audio") + "\"}";
+                              }
+                          }
+                      } catch (Exception ignored) {}
+                      return "{\"connected\":false,\"name\":\"Динамики телефона\"}";
+                  }
+
+                  @JavascriptInterface
+                  public String getAllMedia() {
+                      JSONArray arr = new JSONArray();
+                      scanCollection(arr, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, false);
+                      scanCollection(arr, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true);
+                      return arr.toString();
+                  }
+
+                  private void scanCollection(JSONArray arr, Uri uri, boolean isVideo) {
+                      String[] proj = {
+                          MediaStore.MediaColumns._ID,
+                          MediaStore.MediaColumns.DISPLAY_NAME,
+                          MediaStore.MediaColumns.DATE_ADDED,
+                          MediaStore.MediaColumns.BUCKET_DISPLAY_NAME
+                      };
+                      try (Cursor c = getContentResolver().query(uri, proj, null, null, MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
+                          if (c != null) {
+                              int idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID);
+                              int nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME);
+                              int dateCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED);
+                              int bktCol = c.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME);
+                              while (c.moveToNext()) {
+                                  long id = c.getLong(idCol);
+                                  String name = c.getString(nameCol);
+                                  long dateAdded = c.getLong(dateCol);
+                                  String folder = bktCol >= 0 ? c.getString(bktCol) : (isVideo ? "Видео" : "Музыка");
+                                  Uri contentUri = ContentUris.withAppendedId(uri, id);
+                                  JSONObject obj = new JSONObject();
+                                  obj.put("id", (isVideo ? "v_" : "a_") + id);
+                                  obj.put("name", name != null ? name.replaceAll("\\.[^.]+$", "") : "Track");
+                                  obj.put("folder", folder != null ? folder : "Телефон");
+                                  obj.put("isVideo", isVideo);
+                                  obj.put("mtime", dateAdded * 1000L);
+                                  obj.put("url", contentUri.toString());
+                                  arr.put(obj);
+                              }
+                          }
+                      } catch (Exception ignored) {}
                   }
               }
           }
