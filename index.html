@@ -113,22 +113,23 @@
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 14px;
-    padding: 6px;
+    padding: 5px;
   }
-  .tabs3 {
+  .tabs4 {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 5px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
   }
   .tbtn {
     border: 1px solid transparent;
     border-radius: 10px;
-    padding: 9px 4px;
-    font-size: 12px;
+    padding: 8px 2px;
+    font-size: 11px;
     font-weight: 700;
     background: var(--bg);
     color: var(--mut);
     cursor: pointer;
+    white-space: nowrap;
   }
   .tbtn.on {
     background: var(--card2);
@@ -304,37 +305,6 @@
     gap: 8px;
   }
 
-  .lib-tabs {
-    display: flex;
-    gap: 14px;
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 6px;
-    margin-bottom: 8px;
-    overflow-x: auto;
-  }
-  .lib-tab {
-    background: none;
-    border: none;
-    color: var(--mut);
-    font-size: 13px;
-    font-weight: 700;
-    padding: 4px 2px;
-    cursor: pointer;
-    position: relative;
-    white-space: nowrap;
-  }
-  .lib-tab.on { color: var(--txt); }
-  .lib-tab.on::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -7px;
-    height: 2px;
-    background: var(--acc);
-    border-radius: 2px;
-  }
-
   .lib-toolbar {
     display: flex;
     justify-content: space-between;
@@ -367,7 +337,7 @@
   }
 
   .plist {
-    max-height: 320px;
+    max-height: 58vh;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -394,7 +364,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 800;
     color: rgba(255, 255, 255, 0.95);
     flex-shrink: 0;
@@ -426,17 +396,21 @@
     cursor: pointer;
   }
 
-  .local-vid-box {
+  .video-stage {
     width: 100%;
-    border-radius: 11px;
+    border-radius: 12px;
     overflow: hidden;
     background: #000;
+    border: 1px solid var(--border);
     margin-bottom: 8px;
-    display: none;
+    min-height: 185px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-  .local-vid-box video {
+  .video-stage video {
     width: 100%;
-    max-height: 210px;
+    max-height: 230px;
     display: block;
   }
 
@@ -525,59 +499,35 @@
 <canvas id="themeCanvas"></canvas>
 
 <div class="app">
+  <!-- 4 УДОБНЫЕ ВКЛАДКИ -->
   <div class="top-bar">
-    <div class="tabs3">
-      <button class="tbtn on" data-p="pMusic">Музыка / Файлы</button>
-      <button class="tbtn" data-p="pYt">YouTube</button>
+    <div class="tabs4">
+      <button class="tbtn on" data-p="pPlayer">Плеер / YT</button>
+      <button class="tbtn" data-p="pMp3">Музыка (<span id="tabCntMp3">0</span>)</button>
+      <button class="tbtn" data-p="pMp4">Видео (<span id="tabCntMp4">0</span>)</button>
       <button class="tbtn" data-p="pGame">Игра / Темы</button>
     </div>
   </div>
 
-  <!-- ИНДИКАТОР BLUETOOTH В СТИЛЕ SPOTIFY СВЕРХУ -->
+  <!-- ИНДИКАТОР BLUETOOTH В СТИЛЕ SPOTIFY -->
   <div class="bt-pill-top" id="btTopPill">
     <span class="bt-dot"></span>
     <span class="bt-pill-text" id="btTopText">Аудиовыход: Динамики телефона</span>
     <button class="btn" id="btTopRefresh" style="width:auto;padding:3px 8px;font-size:10px;">Обновить</button>
   </div>
 
-  <div class="card" id="ytTopCard">
-    <div class="title">
-      <span>YouTube Плеер</span>
-      <div class="row">
-        <button class="btn" id="ytLoopBtn" style="width:auto;padding:4px 7px;font-size:10px;">Список</button>
-        <button class="btn" id="ytHideVidBtn" style="width:auto;padding:4px 7px;font-size:10px;">Скрыть видео</button>
-      </div>
-    </div>
-    <div class="row">
-      <input class="yt-in" id="ytIn" placeholder="Вставь ссылку на YouTube...">
-      <button class="mbtn hot" id="ytSearchBtn">Пуск</button>
-      <button class="mbtn on" id="ytSaveAudioBtn">Скачать MP3</button>
-    </div>
-    <div class="yt-wrap" id="ytDiv" style="display:none;"></div>
-    <div class="g4" id="ytMiniCtrl" style="display:none;margin-top:6px;">
-      <button class="btn" id="ytPrevBtn">Пред.</button>
-      <button class="btn" id="ytRw10">В начало</button>
-      <button class="btn" id="ytFf10">Играть</button>
-      <button class="btn" id="ytNextBtn">След.</button>
-    </div>
-    <div class="sub" id="ytStat">Вставь ссылку — видео откроется сразу, можно скрыть экран или скачать MP3.</div>
-  </div>
-
-  <div class="pane on" id="pMusic">
+  <!-- ВКЛАДКА 1: ГЛАВНЫЙ ПЛЕЕР И YOUTUBE -->
+  <div class="pane on" id="pPlayer">
     <div class="card" id="mainPlayerCard">
       <div class="title">
         <span>Аудио / Видео Плеер</span>
-        <div class="row">
-          <button class="btn btn-on" id="bgKeepBtn" style="width:auto;padding:4px 8px;font-size:10px;">Фон: ВКЛ</button>
-          <button class="btn" id="toggleVidBoxBtn" style="width:auto;padding:4px 8px;font-size:10px;display:none;">Видео: Показать</button>
-        </div>
+        <button class="btn btn-on" id="bgKeepBtn" style="width:auto;padding:4px 8px;font-size:10px;">Фон: ВКЛ</button>
       </div>
 
-      <div class="local-vid-box" id="localVidBox"></div>
       <canvas id="vis" width="400" height="46"></canvas>
 
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <div id="tName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">Загрузка медиатеки...</div>
+        <div id="tName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">Загрузка треков...</div>
         <div id="tTime" style="font-size:11px;color:var(--mut);margin-left:8px;">0:00 / 0:00</div>
       </div>
       <input type="range" id="seek" value="0" min="0" max="100" step="0.1">
@@ -627,58 +577,95 @@
       <input type="range" id="vSl" min="0" max="150" value="80">
     </div>
 
-    <div class="card">
-      <div class="perm-banner" id="permBanner">
-        <div style="flex:1;min-width:0;">
-          <div style="font-size:12px;font-weight:800;color:var(--cyan);" id="permTitle">Доступ к музыке и видео</div>
-          <div class="sub" id="permSub" style="margin-top:2px;">Нажми ОК, чтобы разрешить доступ к памяти телефона</div>
+    <!-- YOUTUBE БЛОК -->
+    <div class="card" id="ytTopCard">
+      <div class="title">
+        <span>YouTube Плеер</span>
+        <div class="row">
+          <button class="btn" id="ytLoopBtn" style="width:auto;padding:4px 7px;font-size:10px;">Список</button>
+          <button class="btn" id="ytHideVidBtn" style="width:auto;padding:4px 7px;font-size:10px;">Скрыть видео</button>
         </div>
-        <button class="mbtn hot" id="permGrantBtn">ОК</button>
+      </div>
+      <div class="row">
+        <input class="yt-in" id="ytIn" placeholder="Вставь ссылку на YouTube...">
+        <button class="mbtn hot" id="ytSearchBtn">Пуск</button>
+        <button class="mbtn on" id="ytSaveAudioBtn">Скачать MP3</button>
+      </div>
+      <div class="yt-wrap" id="ytDiv" style="display:none;"></div>
+      <div class="g4" id="ytMiniCtrl" style="display:none;margin-top:6px;">
+        <button class="btn" id="ytPrevBtn">Пред.</button>
+        <button class="btn" id="ytRw10">В начало</button>
+        <button class="btn" id="ytFf10">Играть</button>
+        <button class="btn" id="ytNextBtn">След.</button>
+      </div>
+      <div class="sub" id="ytStat">Вставь ссылку — можно скрыть экран или сохранить в базу.</div>
+      <div class="plist" id="ytHistory" style="margin-top:8px;max-height:180px;"></div>
+    </div>
+  </div>
+
+  <!-- ВКЛАДКА 2: ОТДЕЛЬНЫЙ ЭКРАН ПОД МУЗЫКУ MP3 -->
+  <div class="pane" id="pMp3">
+    <div class="card">
+      <div class="title">
+        <span>Музыка MP3 (<span id="cntAudio">0</span>)</span>
+        <button class="mbtn" id="sortBtnMp3" style="padding:4px 8px;font-size:11px;">Сорт: Новые ↑</button>
       </div>
 
-      <!-- РАЗДЕЛЬНЫЕ ВКЛАДКИ: МУЗЫКА MP3 | ВИДЕО MP4 | ПАПКИ -->
-      <div class="lib-tabs" id="libTabs">
-        <button class="lib-tab on" data-filter="audio">Музыка MP3 (<span id="cntAudio">0</span>)</button>
-        <button class="lib-tab" data-filter="video">Видео MP4 (<span id="cntVid">0</span>)</button>
-        <button class="lib-tab" data-filter="folder">Папки (<span id="cntFld">0</span>)</button>
+      <div class="perm-banner" id="permBanner">
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:12px;font-weight:800;color:var(--cyan);">Доступ к музыке телефона</div>
+          <div class="sub" style="margin-top:2px;">Нажми ОК, чтобы подгрузить все треки</div>
+        </div>
+        <button class="mbtn hot" id="permGrantBtn">ОК</button>
       </div>
 
       <div class="g2" style="margin-top:0;margin-bottom:8px;">
         <button class="btn btn-cyan" id="rescanBtn">Обновить с телефона</button>
         <label class="btn btn-main" style="text-align:center;">
-          Добавить вручную
+          Добавить MP3
           <input type="file" id="fIn" accept="audio/*,video/*" multiple hidden>
         </label>
       </div>
 
-      <input class="yt-in" id="mp3Search" placeholder="Поиск по текущему разделу...">
+      <input class="yt-in" id="mp3Search" placeholder="Поиск по названию трека или папке...">
 
       <div class="lib-toolbar">
         <button class="shuffle-pill" id="shufflePlayBtn">
           <span class="shuffle-circle">⇄</span>
-          <span>В случайном порядке</span>
+          <span>Перемешать музыку</span>
         </button>
-        <div class="row">
-          <button class="mbtn" id="sortBtn" style="padding:5px 9px;font-size:11px;">Сорт: Новые ↑</button>
-          <button class="mbtn" id="clearDb" style="padding:5px 9px;font-size:11px;">Сброс</button>
-        </div>
+        <button class="mbtn" id="clearDb" style="padding:5px 9px;font-size:11px;">Сброс</button>
       </div>
 
-      <div class="plist" id="pList"></div>
+      <div class="plist" id="pListAudio"></div>
     </div>
   </div>
 
-  <div class="pane" id="pYt">
+  <!-- ВКЛАДКА 3: ОТДЕЛЬНЫЙ ЭКРАН ПОД ВИДЕО MP4 -->
+  <div class="pane" id="pMp4">
     <div class="card">
       <div class="title">
-        <span>Сохранённые ссылки YouTube (<span id="ytCount">0</span>)</span>
-        <button class="mbtn on" id="ytAutoNextBtn" style="padding:4px 9px;font-size:11px;">Авто-далее: ВКЛ</button>
+        <span>Видеоплеер MP4 (<span id="cntVid">0</span>)</span>
+        <button class="mbtn" id="vidFullscreenBtn" style="padding:4px 8px;font-size:11px;">На весь экран</button>
       </div>
-      <input class="yt-in" id="ytSearchFilter" placeholder="Поиск по сохранённым видео...">
-      <div class="plist" id="ytHistory" style="margin-top:8px;"></div>
+
+      <!-- ВСТРОЕННЫЙ ЭКРАН ДЛЯ ПРОСМОТРА ВИДЕО MP4 -->
+      <div class="video-stage" id="videoStage">
+        <div class="sub" id="vidPlaceholder" style="padding:20px;text-align:center;">Выбери любое видео MP4 из списка ниже</div>
+      </div>
+
+      <div class="row" style="margin-bottom:8px;">
+        <button class="btn" id="vidPrevBtn">Пред.</button>
+        <button class="btn btn-main" id="vidPlayBtn">Пуск / Пауза</button>
+        <button class="btn" id="vidNextBtn">След.</button>
+      </div>
+
+      <input class="yt-in" id="mp4Search" placeholder="Поиск видео MP4...">
+      <div class="plist" id="pListVideo" style="margin-top:8px;"></div>
     </div>
   </div>
 
+  <!-- ВКЛАДКА 4: ИГРА, ТЕМЫ И BLUETOOTH -->
   <div class="pane" id="pGame">
     <div class="card">
       <div class="title"><span>Игровой режим (Без потери FPS)</span></div>
@@ -748,7 +735,8 @@
 <script>
 (function() {
   const aud = document.getElementById('aud');
-  const localVidBox = document.getElementById('localVidBox');
+  const videoStage = document.getElementById('videoStage');
+  const vidPlaceholder = document.getElementById('vidPlaceholder');
 
   let list = [];
   let idx = 0;
@@ -758,10 +746,7 @@
   let m10T = null;
   let repMode = 'all';
   let shuffleOn = false;
-  let libFilter = 'audio'; // 'audio' (только MP3/аудио) | 'video' (только MP4/видео) | 'folder'
-  let selectedFolder = null;
   let sortMode = 'new';
-  let vidBoxVisible = false;
 
   let ytLinks = [];
   let ytCurIdx = 0;
@@ -824,13 +809,14 @@
     if (aud.parentElement !== document.body) document.body.appendChild(aud);
   }
 
-  function showAudioElementInBox() {
+  function showVideoInStage() {
+    vidPlaceholder.style.display = 'none';
     aud.style.width = '100%';
     aud.style.height = 'auto';
     aud.style.opacity = '1';
     aud.style.position = 'static';
     aud.style.pointerEvents = 'auto';
-    if (!localVidBox.contains(aud)) localVidBox.appendChild(aud);
+    if (!videoStage.contains(aud)) videoStage.appendChild(aud);
   }
 
   function makeArtwork() {
@@ -960,20 +946,22 @@
     else if (wakeLock) { wakeLock.release(); wakeLock = null; }
   };
 
+  function switchTab(targetId) {
+    document.querySelectorAll('.tbtn, .pane').forEach(el => el.classList.remove('on'));
+    const btn = document.querySelector(`.tbtn[data-p="${targetId}"]`);
+    if (btn) btn.classList.add('on');
+    const pane = document.getElementById(targetId);
+    if (pane) pane.classList.add('on');
+    if (targetId === 'pGame') checkConnectedHeadset();
+  }
+
   document.querySelectorAll('.tbtn').forEach(btn => {
-    btn.onclick = () => {
-      document.querySelectorAll('.tbtn, .pane').forEach(el => el.classList.remove('on'));
-      btn.classList.add('on');
-      const target = btn.dataset.p;
-      document.getElementById(target).classList.add('on');
-      if (target === 'pGame') checkConnectedHeadset();
-    };
+    btn.onclick = () => switchTab(btn.dataset.p);
   });
 
   document.getElementById('miniMeta').onclick = () => {
-    document.querySelectorAll('.tbtn, .pane').forEach(el => el.classList.remove('on'));
-    document.querySelector('.tbtn[data-p="pMusic"]').classList.add('on');
-    document.getElementById('pMusic').classList.add('on');
+    const cur = list[idx];
+    switchTab(cur && cur.isVideo ? 'pMp4' : 'pPlayer');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -987,12 +975,12 @@
       bass: document.getElementById('bassSl').value,
       ytLinks, ytAutoNext, ytLoopOne, idx, repMode, shuffleOn, currentTheme
     };
-    try { localStorage.setItem('neon_apk_pro_v13', JSON.stringify(st)); } catch (_) {}
+    try { localStorage.setItem('neon_apk_pro_v14', JSON.stringify(st)); } catch (_) {}
   }
 
   function loadState() {
     try {
-      const raw = localStorage.getItem('neon_apk_pro_v13');
+      const raw = localStorage.getItem('neon_apk_pro_v14');
       if (!raw) return;
       const st = JSON.parse(raw);
       if (st.vol !== undefined) {
@@ -1049,44 +1037,54 @@
     return imp;
   }
 
+  function needsFxEngine() {
+    return baseVol > 1 ||
+      Number(document.getElementById('revSl').value) > 0 ||
+      Number(document.getElementById('bassSl').value) > 0 ||
+      Number(document.getElementById('stepSl').value) > 0;
+  }
+
   function initAudioEngine() {
+    if (!needsFxEngine() && !fxCtx) return;
     if (fxCtx) {
       if (fxCtx.state === 'suspended') fxCtx.resume();
       return;
     }
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    fxCtx = new AC({ latencyHint: 'playback' });
-    const src = fxCtx.createMediaElementSource(aud);
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      fxCtx = new AC({ latencyHint: 'playback' });
+      const src = fxCtx.createMediaElementSource(aud);
 
-    preAmpGain = fxCtx.createGain();
-    bassF = fxCtx.createBiquadFilter();
-    bassF.type = 'lowshelf';
-    bassF.frequency.value = 65;
+      preAmpGain = fxCtx.createGain();
+      bassF = fxCtx.createBiquadFilter();
+      bassF.type = 'lowshelf';
+      bassF.frequency.value = 65;
 
-    stepF = fxCtx.createBiquadFilter();
-    stepF.type = 'peaking';
-    stepF.frequency.value = 3000;
-    stepF.Q.value = 1.4;
+      stepF = fxCtx.createBiquadFilter();
+      stepF.type = 'peaking';
+      stepF.frequency.value = 3000;
+      stepF.Q.value = 1.4;
 
-    dryGain = fxCtx.createGain();
-    wetGain = fxCtx.createGain();
-    convolver = fxCtx.createConvolver();
-    convolver.buffer = buildImpulse(fxCtx, 1.1, 2.8);
+      dryGain = fxCtx.createGain();
+      wetGain = fxCtx.createGain();
+      convolver = fxCtx.createConvolver();
+      convolver.buffer = buildImpulse(fxCtx, 1.1, 2.8);
 
-    visAn = fxCtx.createAnalyser();
-    visAn.fftSize = 32;
+      visAn = fxCtx.createAnalyser();
+      visAn.fftSize = 32;
 
-    src.connect(preAmpGain);
-    preAmpGain.connect(bassF);
-    bassF.connect(stepF);
+      src.connect(preAmpGain);
+      preAmpGain.connect(bassF);
+      bassF.connect(stepF);
 
-    stepF.connect(dryGain);
-    dryGain.connect(visAn);
-    visAn.connect(fxCtx.destination);
+      stepF.connect(dryGain);
+      dryGain.connect(visAn);
+      visAn.connect(fxCtx.destination);
 
-    updateAudioFX();
-    updVol();
+      updateAudioFX();
+      updVol();
+    } catch (_) {}
   }
 
   function updateAudioFX() {
@@ -1117,6 +1115,15 @@
     list.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
   }
 
+  function normalizeMediaUrl(rawUrl) {
+    if (!rawUrl) return '';
+    if (rawUrl.startsWith('http://localhost/_capacitor_file_')) {
+      const path = rawUrl.replace('http://localhost/_capacitor_file_', '');
+      return 'http://localhost/_capacitor_file_' + encodeURI(path).replace(/#/g, '%23').replace(/\?/g, '%3F');
+    }
+    return rawUrl;
+  }
+
   function loadNativeMediaStore() {
     if (!window.NativeAndroid || typeof window.NativeAndroid.getAllMedia !== 'function') return false;
     try {
@@ -1133,12 +1140,12 @@
               folder: m.folder || 'Телефон',
               isVideo: !!m.isVideo,
               mtime: m.mtime || 0,
-              url: m.url
+              url: normalizeMediaUrl(m.url)
             });
           }
         });
         sortTracksByNewest();
-        drawList();
+        drawLists();
         if (!aud.src && list.length > 0) {
           const firstAudioIdx = list.findIndex(x => !x.isVideo);
           load(firstAudioIdx !== -1 ? firstAudioIdx : 0, false);
@@ -1157,10 +1164,10 @@
   function initDB() {
     const gotNative = loadNativeMediaStore();
     if (!gotNative && window.NativeAndroid) {
-      document.getElementById('tName').textContent = 'Нажми ОК ниже для доступа к музыке';
+      document.getElementById('tName').textContent = 'Нажми ОК во вкладке «Музыка»';
     }
 
-    const req = indexedDB.open('NeonApkTracksDB_v10', 1);
+    const req = indexedDB.open('NeonApkTracksDB_v11', 1);
     req.onupgradeneeded = e => {
       e.target.result.createObjectStore('tracks', { keyPath: 'id', autoIncrement: true });
     };
@@ -1180,10 +1187,10 @@
             });
           });
           sortTracksByNewest();
-          drawList();
+          drawLists();
           if (!aud.src && list.length > 0) load(idx < list.length ? idx : 0, false);
         } else if (!gotNative && !window.NativeAndroid) {
-          document.getElementById('tName').textContent = 'Выбери треки или папку ниже';
+          document.getElementById('tName').textContent = 'Добавь MP3 во вкладке «Музыка»';
         }
       };
     };
@@ -1223,7 +1230,7 @@
       store.add({ name, folder, isVideo: isVid, mtime, blob: f }).onsuccess = ev => {
         list.push({ id: ev.target.result, name, folder, isVideo: isVid, mtime, url: URL.createObjectURL(f) });
         sortTracksByNewest();
-        drawList();
+        drawLists();
         if (!aud.src) load(0, true);
       };
     });
@@ -1243,127 +1250,107 @@
     if (db) db.transaction('tracks', 'readwrite').objectStore('tracks').clear();
     list = [];
     idx = 0;
-    selectedFolder = null;
     userPaused = true;
     aud.pause();
     aud.removeAttribute('src');
     setPlayUI(false);
     document.getElementById('tName').textContent = 'Список сброшен';
     document.getElementById('miniTitle').textContent = 'Нет активного трека';
-    drawList();
+    drawLists();
     saveState();
   };
 
-  document.querySelectorAll('.lib-tab').forEach(tab => {
-    tab.onclick = () => {
-      document.querySelectorAll('.lib-tab').forEach(t => t.classList.remove('on'));
-      tab.classList.add('on');
-      libFilter = tab.dataset.filter;
-      selectedFolder = null;
-      drawList();
-    };
-  });
-
-  document.getElementById('sortBtn').onclick = function() {
+  document.getElementById('sortBtnMp3').onclick = function() {
     sortMode = sortMode === 'new' ? 'az' : 'new';
     this.textContent = sortMode === 'new' ? 'Сорт: Новые ↑' : 'Сорт: А-Я';
     if (sortMode === 'new') sortTracksByNewest();
     else list.sort((a, b) => a.name.localeCompare(b.name));
-    drawList();
+    drawLists();
   };
 
   document.getElementById('shufflePlayBtn').onclick = function() {
     shuffleOn = !shuffleOn;
     this.style.color = shuffleOn ? 'var(--acc)' : 'var(--txt)';
     saveState();
-    const pool = getActivePool();
-    if (pool.length > 0 && shuffleOn) {
-      const rnd = pool[Math.floor(Math.random() * pool.length)].realIdx;
+    const audioPool = list.map((item, realIdx) => ({ ...item, realIdx })).filter(x => !x.isVideo);
+    if (audioPool.length > 0 && shuffleOn) {
+      const rnd = audioPool[Math.floor(Math.random() * audioPool.length)].realIdx;
       load(rnd, true);
     }
   };
 
-  document.getElementById('mp3Search').oninput = drawList;
+  document.getElementById('mp3Search').oninput = drawLists;
+  document.getElementById('mp4Search').oninput = drawLists;
 
-  function drawList() {
-    const box = document.getElementById('pList');
-    const q = document.getElementById('mp3Search').value.trim().toLowerCase();
+  function drawLists() {
+    const boxAudio = document.getElementById('pListAudio');
+    const boxVideo = document.getElementById('pListVideo');
+    const qAudio = document.getElementById('mp3Search').value.trim().toLowerCase();
+    const qVideo = document.getElementById('mp4Search').value.trim().toLowerCase();
 
-    const audioCount = list.filter(x => !x.isVideo).length;
-    const vidCount = list.filter(x => x.isVideo).length;
-    const foldersSet = new Set(list.map(x => x.folder || 'Музыка'));
-    document.getElementById('cntAudio').textContent = audioCount;
-    document.getElementById('cntVid').textContent = vidCount;
-    document.getElementById('cntFld').textContent = foldersSet.size;
+    const audioItems = list.map((item, realIdx) => ({ ...item, realIdx })).filter(x => !x.isVideo);
+    const videoItems = list.map((item, realIdx) => ({ ...item, realIdx })).filter(x => x.isVideo);
 
-    box.innerHTML = '';
+    document.getElementById('cntAudio').textContent = audioItems.length;
+    document.getElementById('tabCntMp3').textContent = audioItems.length;
+    document.getElementById('cntVid').textContent = videoItems.length;
+    document.getElementById('tabCntMp4').textContent = videoItems.length;
 
-    if (libFilter === 'folder' && !selectedFolder) {
-      foldersSet.forEach(fld => {
-        const count = list.filter(x => (x.folder || 'Музыка') === fld).length;
+    // 1. Отрисовка списка MP3
+    boxAudio.innerHTML = '';
+    const filteredAudio = qAudio
+      ? audioItems.filter(x => x.name.toLowerCase().includes(qAudio) || (x.folder || '').toLowerCase().includes(qAudio))
+      : audioItems;
+
+    if (!filteredAudio.length) {
+      boxAudio.innerHTML = '<div class="sub" style="text-align:center;padding:16px 0;">Нет аудиофайлов. Нажми «ОК» или «Обновить с телефона».</div>';
+    } else {
+      filteredAudio.forEach(item => {
         const row = document.createElement('div');
-        row.className = 'track-row';
+        row.className = 'track-row' + (item.realIdx === idx ? ' cur' : '');
+        const color = getArtColor(item.name);
         row.innerHTML = `
-          <div class="track-art" style="background:#2563eb;">DIR</div>
+          <div class="track-art" style="background:${color};">MP3</div>
           <div class="track-info">
-            <div class="track-title">${fld}</div>
-            <div class="track-sub">Файлов: ${count}</div>
+            <div class="track-title">${item.name}</div>
+            <div class="track-sub">${item.folder || 'Телефон'}</div>
           </div>
+          <button class="track-del" title="Удалить">✕</button>
         `;
-        row.onclick = () => { selectedFolder = fld; drawList(); };
-        box.appendChild(row);
+        row.querySelector('.track-info').onclick = () => load(item.realIdx, true);
+        row.querySelector('.track-art').onclick = () => load(item.realIdx, true);
+        row.querySelector('.track-del').onclick = e => { e.stopPropagation(); deleteTrack(item.realIdx); };
+        boxAudio.appendChild(row);
       });
-      return;
     }
 
-    if (libFilter === 'folder' && selectedFolder) {
-      const backBtn = document.createElement('button');
-      backBtn.className = 'btn';
-      backBtn.style.marginBottom = '6px';
-      backBtn.textContent = `← Назад к папкам (${selectedFolder})`;
-      backBtn.onclick = () => { selectedFolder = null; drawList(); };
-      box.appendChild(backBtn);
+    // 2. Отрисовка списка MP4
+    boxVideo.innerHTML = '';
+    const filteredVideo = qVideo
+      ? videoItems.filter(x => x.name.toLowerCase().includes(qVideo) || (x.folder || '').toLowerCase().includes(qVideo))
+      : videoItems;
+
+    if (!filteredVideo.length) {
+      boxVideo.innerHTML = '<div class="sub" style="text-align:center;padding:16px 0;">Нет видеофайлов MP4.</div>';
+    } else {
+      filteredVideo.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'track-row' + (item.realIdx === idx ? ' cur' : '');
+        const color = getArtColor(item.name);
+        row.innerHTML = `
+          <div class="track-art" style="background:${color};">MP4</div>
+          <div class="track-info">
+            <div class="track-title">${item.name}</div>
+            <div class="track-sub">${item.folder || 'Видео'}</div>
+          </div>
+          <button class="track-del" title="Удалить">✕</button>
+        `;
+        row.querySelector('.track-info').onclick = () => load(item.realIdx, true);
+        row.querySelector('.track-art').onclick = () => load(item.realIdx, true);
+        row.querySelector('.track-del').onclick = e => { e.stopPropagation(); deleteTrack(item.realIdx); };
+        boxVideo.appendChild(row);
+      });
     }
-
-    let items = list.map((item, realIdx) => ({ ...item, realIdx }));
-
-    // Жёсткое разделение: во вкладке "Музыка MP3" только аудио, во вкладке "Видео MP4" только видео
-    if (libFilter === 'audio') items = items.filter(x => !x.isVideo);
-    else if (libFilter === 'video') items = items.filter(x => x.isVideo);
-    else if (libFilter === 'folder' && selectedFolder) {
-      items = items.filter(x => (x.folder || 'Музыка') === selectedFolder);
-    }
-
-    if (q) {
-      items = items.filter(x => x.name.toLowerCase().includes(q) || (x.folder || '').toLowerCase().includes(q));
-    }
-
-    if (!items.length) {
-      box.innerHTML += '<div class="sub" style="text-align:center;padding:16px 0;">Здесь пока пусто. Нажми «ОК» или «Обновить с телефона».</div>';
-      return;
-    }
-
-    items.forEach(item => {
-      const row = document.createElement('div');
-      row.className = 'track-row' + (item.realIdx === idx ? ' cur' : '');
-      const color = getArtColor(item.name);
-      const badge = item.isVideo ? 'MP4' : 'MP3';
-      row.innerHTML = `
-        <div class="track-art" style="background:${color};">${badge}</div>
-        <div class="track-info">
-          <div class="track-title">${item.name}</div>
-          <div class="track-sub">${item.isVideo ? 'Видео MP4' : 'Аудио MP3'} • ${item.folder || 'Телефон'}</div>
-        </div>
-        <button class="track-del" title="Удалить">✕</button>
-      `;
-      row.querySelector('.track-info').onclick = () => load(item.realIdx, true);
-      row.querySelector('.track-art').onclick = () => load(item.realIdx, true);
-      row.querySelector('.track-del').onclick = e => {
-        e.stopPropagation();
-        deleteTrack(item.realIdx);
-      };
-      box.appendChild(row);
-    });
   }
 
   function deleteTrack(targetIdx) {
@@ -1375,12 +1362,13 @@
     }
     list.splice(targetIdx, 1);
     if (idx >= list.length) idx = Math.max(0, list.length - 1);
-    drawList();
+    drawLists();
     saveState();
   }
 
   function setPlayUI(isPlaying) {
     document.getElementById('play').textContent = isPlaying ? 'Пауза' : 'Пуск';
+    document.getElementById('vidPlayBtn').textContent = isPlaying ? 'Пауза' : 'Пуск';
     document.getElementById('miniPlayBtn').textContent = isPlaying ? '❚❚' : '▶';
   }
 
@@ -1394,22 +1382,14 @@
     bgPulseAudio.pause();
 
     aud.src = item.url;
+    aud.load();
     aud.loop = (repMode === 'one');
     setSpeed(document.getElementById('spdSl').value, false);
 
-    const toggleVidBtn = document.getElementById('toggleVidBoxBtn');
     if (item.isVideo) {
-      toggleVidBtn.style.display = 'inline-block';
-      if (vidBoxVisible) {
-        localVidBox.style.display = 'block';
-        showAudioElementInBox();
-      } else {
-        localVidBox.style.display = 'none';
-        hideAudioElement();
-      }
+      showVideoInStage();
+      if (autoPlay) switchTab('pMp4');
     } else {
-      toggleVidBtn.style.display = 'none';
-      localVidBox.style.display = 'none';
       hideAudioElement();
     }
 
@@ -1422,7 +1402,7 @@
     document.getElementById('abBtn').textContent = 'Петля A-B';
     document.getElementById('abBtn').classList.remove('btn-on');
 
-    drawList();
+    drawLists();
     saveState();
     updateMediaNotification(item.name, item.folder || 'NEON PLAYER');
 
@@ -1436,22 +1416,13 @@
     }
   }
 
-  document.getElementById('toggleVidBoxBtn').onclick = function() {
-    vidBoxVisible = !vidBoxVisible;
-    if (vidBoxVisible) {
-      localVidBox.style.display = 'block';
-      showAudioElementInBox();
-      this.textContent = 'Видео: Скрыть';
-    } else {
-      localVidBox.style.display = 'none';
-      hideAudioElement();
-      this.textContent = 'Видео: Показать';
-    }
+  document.getElementById('vidFullscreenBtn').onclick = () => {
+    if (aud.requestFullscreen) aud.requestFullscreen();
+    else if (aud.webkitEnterFullscreen) aud.webkitEnterFullscreen();
   };
 
-  // Возвращает пул треков того же типа (музыка к музыке, видео к видео)
   function getActivePool() {
-    const curIsVideo = list[idx] ? !!list[idx].isVideo : (libFilter === 'video');
+    const curIsVideo = list[idx] ? !!list[idx].isVideo : false;
     const pool = list.map((item, realIdx) => ({ ...item, realIdx })).filter(x => !!x.isVideo === curIsVideo);
     return pool.length ? pool : list.map((item, realIdx) => ({ ...item, realIdx }));
   }
@@ -1502,8 +1473,12 @@
     }
   });
 
-  document.getElementById('play').onclick = () => {
+  function togglePlay() {
     if (!list.length) return;
+    if (!aud.src) {
+      load(idx, true);
+      return;
+    }
     initAudioEngine();
     if (aud.paused) {
       userPaused = false;
@@ -1514,11 +1489,19 @@
       aud.pause();
       setPlayUI(false);
     }
-  };
-  document.getElementById('miniPlayBtn').onclick = () => document.getElementById('play').click();
+  }
+
+  document.getElementById('play').onclick = togglePlay;
+  document.getElementById('vidPlayBtn').onclick = togglePlay;
+  document.getElementById('miniPlayBtn').onclick = togglePlay;
+
   document.getElementById('next').onclick = () => playNextTrack(true);
+  document.getElementById('vidNextBtn').onclick = () => playNextTrack(true);
   document.getElementById('miniNextBtn').onclick = () => playNextTrack(true);
+
   document.getElementById('prev').onclick = () => playPrevTrack();
+  document.getElementById('vidPrevBtn').onclick = () => playPrevTrack();
+
   document.getElementById('rw10').onclick = () => { if (aud.duration) aud.currentTime = Math.max(0, aud.currentTime - 10); };
   document.getElementById('ff10').onclick = () => { if (aud.duration) aud.currentTime = Math.min(aud.duration, aud.currentTime + 10); };
 
@@ -1676,7 +1659,7 @@
     updVol();
   };
 
-  // --- YOUTUBE ПЛЕЕР ---
+  // --- YOUTUBE ПЛЕЕР (БЕЗОПАСНАЯ СБОРКА АДРЕСА) ---
   function extractYtId(url) {
     const m = url.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
     return m ? m[1] : (/^[a-zA-Z0-9_-]{11}$/.test(url.trim()) ? url.trim() : null);
@@ -1697,17 +1680,10 @@
     if (ytLinks[ytCurIdx]) openYt(ytLinks[ytCurIdx].vid);
   };
 
-  document.getElementById('ytAutoNextBtn').onclick = function() {
-    ytAutoNext = !ytAutoNext;
-    this.classList.toggle('on', ytAutoNext);
-    this.textContent = ytAutoNext ? 'Авто-далее: ВКЛ' : 'Авто-далее: ВЫКЛ';
-    saveState();
-  };
-
   async function fetchYtTitle(vid, itemObj) {
     try {
-      const watchUrl = 'https://youtube.com' + vid;
-      const apiUrl = 'https://noembed.com' + encodeURIComponent(watchUrl);
+      const watchUrl = ['https:/', '/youtube.com', '/watch?v=', vid].join('');
+      const apiUrl = ['https:/', '/noembed.com', '/embed?url=', encodeURIComponent(watchUrl)].join('');
       const r = await fetch(apiUrl);
       const data = await r.json();
       if (data && data.title) {
@@ -1757,8 +1733,8 @@
     updateMediaNotification(ytLinks[ytCurIdx].title, 'YouTube');
 
     const loopParam = ytLoopOne ? ('&loop=1&playlist=' + vid) : '';
-    const embedSrc = 'https://youtube.com' + vid + '?autoplay=1&playsinline=1&rel=0&enablejsapi=1' + loopParam;
-    wrap.innerHTML = `<iframe id="ytIframe" width="100%" height="100%" src="${embedSrc}" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+    const embedSrc = ['https:/', '/youtube.com', '/embed/', vid, '?autoplay=1&playsinline=1&rel=0&enablejsapi=1', loopParam].join('');
+    wrap.innerHTML = `<iframe id="ytIframe" width="100%" height="100%" src="${embedSrc}" referrerpolicy="strict-origin-when-cross-origin" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
     ytWasPlaying = true;
     bgPulseAudio.play().catch(() => {});
   }
@@ -1784,14 +1760,14 @@
       document.getElementById('ytStat').textContent = 'Сначала вставь ссылку на YouTube';
       return;
     }
-    const targetUrl = 'https://youtube.com' + vid;
+    const targetUrl = ['https:/', '/youtube.com', '/watch?v=', vid].join('');
     const statEl = document.getElementById('ytStat');
     statEl.textContent = 'Ищу аудиопоток...';
     this.disabled = true;
 
     const apis = [
-      'https://cobalt.tools',
-      'https://kwiatekmiki.com'
+      ['https:/', '/api.cobalt.tools', '/'].join(''),
+      ['https:/', '/kwiatekmiki.com', '/'].join('')
     ];
 
     let saved = false;
@@ -1810,7 +1786,7 @@
           const title = (ytLinks.find(x => x.vid === vid)?.title || ('YT_' + vid)).replace(/[\\/:*?"<>|]/g, '_');
           const file = new File([blob], title + '.mp3', { type: 'audio/mpeg' });
           saveFilesToDB([file]);
-          statEl.textContent = 'Готово! Трек сохранён в «Музыка MP3»';
+          statEl.textContent = 'Готово! Трек сохранён во вкладку «Музыка»';
           saved = true;
           break;
         }
@@ -1819,18 +1795,16 @@
 
     if (!saved) {
       statEl.textContent = 'Открываю загрузчик...';
-      window.open('https://cobalt.tools' + encodeURIComponent(targetUrl), '_blank');
+      const fallbackUrl = ['https:/', '/cobalt.tools', '/#u=', encodeURIComponent(targetUrl)].join('');
+      window.open(fallbackUrl, '_blank');
     }
     this.disabled = false;
   };
 
   function drawYtHistory() {
     const box = document.getElementById('ytHistory');
-    const q = document.getElementById('ytSearchFilter').value.trim().toLowerCase();
-    document.getElementById('ytCount').textContent = ytLinks.length;
     box.innerHTML = '';
     ytLinks.forEach((item, i) => {
-      if (q && !item.title.toLowerCase().includes(q)) return;
       const row = document.createElement('div');
       row.className = 'track-row' + (i === ytCurIdx ? ' cur' : '');
       row.innerHTML = `
@@ -1851,7 +1825,6 @@
       box.appendChild(row);
     });
   }
-  document.getElementById('ytSearchFilter').oninput = drawYtHistory;
 
   // --- ТЕМЫ И ЖИВОЙ ФОН ---
   const tCanvas = document.getElementById('themeCanvas');
@@ -1939,7 +1912,7 @@
   }
   requestAnimationFrame(renderLoop);
 
-  // --- НАТИВНЫЙ BLUETOOTH (КАК В SPOTIFY) ---
+  // --- НАТИВНЫЙ BLUETOOTH ---
   function checkConnectedHeadset() {
     const topPill = document.getElementById('btTopPill');
     const topText = document.getElementById('btTopText');
