@@ -30,6 +30,7 @@ jobs:
 
       - name: Generate Gamepad + Music App Icon
         run: |
+          sudo apt-get update && sudo apt-get install -y python3-pil
           python3 -c '
           from PIL import Image, ImageDraw
           img = Image.new("RGBA", (512, 512), (11, 13, 26, 255))
@@ -48,25 +49,7 @@ jobs:
           d.ellipse([298, 275, 322, 299], fill=(184, 77, 255, 255))
           d.ellipse([325, 300, 349, 324], fill=(0, 230, 118, 255))
           img.save("icon.png")
-          ' || (sudo apt-get update && sudo apt-get install -y python3-pil && python3 -c '
-          from PIL import Image, ImageDraw
-          img = Image.new("RGBA", (512, 512), (11, 13, 26, 255))
-          d = ImageDraw.Draw(img)
-          d.rounded_rectangle([16, 16, 496, 496], radius=100, fill=(15, 18, 36, 255), outline=(0, 240, 255, 255), width=10)
-          for x, h in [(85, 160), (120, 240), (155, 190), (357, 190), (392, 240), (427, 160)]:
-              d.line([(x, 256 - h//2), (x, 256 + h//2)], fill=(0, 240, 255, 90), width=10)
-          d.line([(235, 155), (235, 95), (290, 80), (290, 140)], fill=(255, 71, 105, 255), width=10)
-          d.ellipse([212, 140, 244, 170], fill=(255, 71, 105, 255))
-          d.ellipse([267, 125, 299, 155], fill=(255, 71, 105, 255))
-          d.rounded_rectangle([115, 205, 397, 365], radius=65, fill=(24, 28, 52, 255), outline=(255, 71, 105, 255), width=12)
-          d.line([(175, 255), (175, 315)], fill=(0, 240, 255, 255), width=14)
-          d.line([(145, 285), (205, 285)], fill=(0, 240, 255, 255), width=14)
-          d.ellipse([325, 250, 349, 274], fill=(255, 71, 105, 255))
-          d.ellipse([352, 275, 376, 299], fill=(0, 240, 255, 255))
-          d.ellipse([298, 275, 322, 299], fill=(184, 77, 255, 255))
-          d.ellipse([325, 300, 349, 324], fill=(0, 230, 118, 255))
-          img.save("icon.png")
-          ')
+          '
           for dir in android/app/src/main/res/mipmap-*; do
             cp icon.png "$dir/ic_launcher.png"
             cp icon.png "$dir/ic_launcher_round.png"
@@ -84,6 +67,7 @@ jobs:
           import android.Manifest;
           import android.content.ContentUris;
           import android.content.Context;
+          import android.content.Intent;
           import android.content.pm.PackageManager;
           import android.database.Cursor;
           import android.media.AudioDeviceInfo;
@@ -92,6 +76,8 @@ jobs:
           import android.os.Build;
           import android.os.Bundle;
           import android.provider.MediaStore;
+          import android.provider.Settings;
+          import android.view.KeyEvent;
           import android.webkit.JavascriptInterface;
           import android.webkit.WebSettings;
           import androidx.core.app.ActivityCompat;
@@ -107,14 +93,37 @@ jobs:
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   requestAllMediaPerms();
+                  AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                  if (am != null) am.setMode(AudioManager.MODE_NORMAL);
+
                   if (this.bridge != null && this.bridge.getWebView() != null) {
                       WebSettings ws = this.bridge.getWebView().getSettings();
                       ws.setMediaPlaybackRequiresUserGesture(false);
                       ws.setDomStorageEnabled(true);
                       ws.setJavaScriptEnabled(true);
+                      ws.setAllowContentAccess(true);
+                      ws.setAllowFileAccess(true);
                       ws.setUserAgentString("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36");
                       this.bridge.getWebView().addJavascriptInterface(new NativeBridge(), "NativeAndroid");
                   }
+              }
+
+              @Override
+              public boolean dispatchKeyEvent(KeyEvent event) {
+                  if (event.getAction() == KeyEvent.ACTION_DOWN && this.bridge != null && this.bridge.getWebView() != null) {
+                      int code = event.getKeyCode();
+                      if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_HEADSETHOOK) {
+                          this.bridge.getWebView().evaluateJavascript("document.getElementById('play').click();", null);
+                          return true;
+                      } else if (code == KeyEvent.KEYCODE_MEDIA_NEXT) {
+                          this.bridge.getWebView().evaluateJavascript("document.getElementById('next').click();", null);
+                          return true;
+                      } else if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+                          this.bridge.getWebView().evaluateJavascript("document.getElementById('prev').click();", null);
+                          return true;
+                      }
+                  }
+                  return super.dispatchKeyEvent(event);
               }
 
               private void requestAllMediaPerms() {
@@ -163,6 +172,15 @@ jobs:
                   }
 
                   @JavascriptInterface
+                  public void openBluetoothSettings() {
+                      runOnUiThread(() -> {
+                          try {
+                              startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+                          } catch (Exception ignored) {}
+                      });
+                  }
+
+                  @JavascriptInterface
                   public String getBluetoothInfo() {
                       try {
                           AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -191,7 +209,8 @@ jobs:
                           MediaStore.MediaColumns._ID,
                           MediaStore.MediaColumns.DISPLAY_NAME,
                           MediaStore.MediaColumns.DATE_ADDED,
-                          MediaStore.MediaColumns.BUCKET_DISPLAY_NAME
+                          MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
+                          MediaStore.MediaColumns.DATA
                       };
                       try (Cursor c = getContentResolver().query(uri, proj, null, null, MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
                           if (c != null) {
@@ -199,19 +218,24 @@ jobs:
                               int nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME);
                               int dateCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED);
                               int bktCol = c.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME);
+                              int dataCol = c.getColumnIndex(MediaStore.MediaColumns.DATA);
                               while (c.moveToNext()) {
                                   long id = c.getLong(idCol);
                                   String name = c.getString(nameCol);
                                   long dateAdded = c.getLong(dateCol);
                                   String folder = bktCol >= 0 ? c.getString(bktCol) : (isVideo ? "Видео" : "Музыка");
-                                  Uri contentUri = ContentUris.withAppendedId(uri, id);
+                                  String filePath = dataCol >= 0 ? c.getString(dataCol) : null;
+                                  String playUrl = (filePath != null && !filePath.isEmpty())
+                                      ? "http://localhost/_capacitor_file_" + filePath
+                                      : ContentUris.withAppendedId(uri, id).toString();
+
                                   JSONObject obj = new JSONObject();
                                   obj.put("id", (isVideo ? "v_" : "a_") + id);
                                   obj.put("name", name != null ? name.replaceAll("\\.[^.]+$", "") : "Track");
                                   obj.put("folder", folder != null ? folder : "Телефон");
                                   obj.put("isVideo", isVideo);
                                   obj.put("mtime", dateAdded * 1000L);
-                                  obj.put("url", contentUri.toString());
+                                  obj.put("url", playUrl);
                                   arr.put(obj);
                               }
                           }
